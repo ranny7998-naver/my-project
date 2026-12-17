@@ -128,3 +128,31 @@
     @apply font-sans;
   }
 }
+/* Day map (components/trips/day-map.tsx): Leaflet renders these outside React. */
+@layer components {
+  .day-map-route {
+    stroke: var(--color-primary);
+  }
+  .day-map-pin {
+    display: flex;
+    width: 1.75rem;
+    height: 1.75rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    border: 2px solid var(--color-background);
+    background: var(--color-primary);
+    color: var(--color-primary-foreground);
+    font-size: 0.75rem;
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  }
+  .day-map-pin[data-tone='hotel'] {
+    background: var(--color-foreground);
+    color: var(--color-background);
+  }
+  .day-map-pin[data-tone='meal'] {
+    background: var(--color-secondary);
+    color: var(--color-secondary-foreground);
+  }
+}

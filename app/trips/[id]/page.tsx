@@ -6,6 +6,7 @@ import { DAY_KIND_LABELS } from '@/components/trips/labels'
 import { LinkedPlaceForm } from '@/components/trips/linked-place-form'
 import { PlacePicker } from '@/components/trips/place-picker'
 import { SelectedPlaces } from '@/components/trips/selected-places'
+import { TripActions } from '@/components/trips/trip-actions'
 import { buttonVariants } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { buildTimetable } from '@/lib/itinerary/schedule'
@@ -31,6 +32,7 @@ export default async function TripPage({ params }: PageProps<'/trips/[id]'>) {
           ← 내 여행
         </Link>
         <h1 className="font-heading text-2xl font-semibold">{describeStays(trip.stays)}</h1>
+        <TripActions tripId={trip.id} title={describeStays(trip.stays)} />
         <p className="text-sm text-muted-foreground">
           {formatDateTimeKo(trip.arrival)} 도착 · {formatDateTimeKo(trip.departure)} 출발 · {describeTravelers(trip.travelers)}
         </p>

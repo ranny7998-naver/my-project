@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from 'react'
 
-import { createTrip, type FormState } from '@/app/trips/actions'
+import type { FormState } from '@/app/trips/actions'
 import { SubmitButton } from '@/components/trips/submit-button'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -16,17 +16,31 @@ import {
   FieldSet,
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { AGE_GROUPS } from '@/lib/trips/record'
+import type { Hotel } from '@/lib/itinerary/types'
+import { AGE_GROUPS, type TripRecord } from '@/lib/trips/record'
 
 const initialState: FormState = {}
 
-type StayRow = { id: number; link: string; checkIn: string; checkOut: string }
+// `hotel` is set for a 숙소 that is already saved: a blank link keeps it.
+type StayRow = { id: number; link: string; checkIn: string; checkOut: string; hotel?: Hotel }
 
-export function NewTripForm() {
-  const [state, formAction] = useActionState(createTrip, initialState)
-  const [arrival, setArrival] = useState('')
-  const [departure, setDeparture] = useState('')
-  const [rows, setRows] = useState<StayRow[]>([{ id: 0, link: '', checkIn: '', checkOut: '' }])
+type Props = {
+  action: (prev: FormState, formData: FormData) => Promise<FormState>
+  // Present when editing an existing trip.
+  trip?: TripRecord
+}
+
+function initialRows(trip?: TripRecord): StayRow[] {
+  if (!trip || trip.stays.length === 0) return [{ id: 0, link: '', checkIn: '', checkOut: '' }]
+  return trip.stays.map((s, i) => ({ id: i, link: '', checkIn: s.checkIn, checkOut: s.checkOut, hotel: s.hotel }))
+}
+
+export function TripForm({ action, trip }: Props) {
+  const editing = trip !== undefined
+  const [state, formAction] = useActionState(action, initialState)
+  const [arrival, setArrival] = useState(trip?.arrival ?? '')
+  const [departure, setDeparture] = useState(trip?.departure ?? '')
+  const [rows, setRows] = useState<StayRow[]>(() => initialRows(trip))
 
   // Arriving and leaving on the same date means no night to sleep, so no 숙소.
   const sameDay = arrival !== '' && arrival.slice(0, 10) === departure.slice(0, 10)
@@ -59,8 +73,12 @@ export function NewTripForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>새 여행 만들기</CardTitle>
-        <CardDescription>간사이공항 도착·출발 일시와 숙소를 넣으면 날짜별 시간표를 만들어 드립니다.</CardDescription>
+        <CardTitle>{editing ? '여행 정보 수정' : '새 여행 만들기'}</CardTitle>
+        <CardDescription>
+          {editing
+            ? '고른 장소는 그대로 두고 날짜별 시간표를 다시 짭니다. 현장에서 입력한 지연 시간은 지워집니다.'
+            : '간사이공항 도착·출발 일시와 숙소를 넣으면 날짜별 시간표를 만들어 드립니다.'}
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <form action={formAction}>
@@ -103,15 +121,20 @@ export function NewTripForm() {
                 {rows.map((row, i) => (
                   <li key={row.id} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end">
                     <Field>
-                      <FieldLabel htmlFor={`stay-link-${row.id}`}>{i + 1}번째 숙소 (구글맵 공유 링크)</FieldLabel>
+                      <FieldLabel htmlFor={`stay-link-${row.id}`}>
+                        {row.hotel
+                          ? `${i + 1}번째 숙소: ${row.hotel.name}`
+                          : `${i + 1}번째 숙소 (구글맵 공유 링크)`}
+                      </FieldLabel>
                       <Input
                         id={`stay-link-${row.id}`}
                         name="stayLink"
-                        placeholder="https://maps.app.goo.gl/..."
-                        required
+                        placeholder={row.hotel ? '숙소를 바꿀 때만 새 구글맵 링크를 넣으세요' : 'https://maps.app.goo.gl/...'}
+                        required={!row.hotel}
                         value={row.link}
                         onChange={(e) => update(row.id, { link: e.target.value })}
                       />
+                      <input type="hidden" name="stayHotel" value={row.hotel ? JSON.stringify(row.hotel) : ''} />
                     </Field>
                     <Field>
                       <FieldLabel htmlFor={`stay-in-${row.id}`}>체크인</FieldLabel>
@@ -166,14 +189,22 @@ export function NewTripForm() {
                       type="number"
                       min={0}
                       max={20}
-                      defaultValue={value === 'adult' ? 2 : 0}
+                      defaultValue={
+                        trip
+                          ? (trip.travelers.find((t) => t.ageGroup === value)?.count ?? 0)
+                          : value === 'adult'
+                            ? 2
+                            : 0
+                      }
                     />
                   </Field>
                 ))}
               </div>
             </FieldSet>
             <FieldError>{state.error}</FieldError>
-            <SubmitButton pendingLabel="만드는 중...">여행 만들기</SubmitButton>
+            <SubmitButton pendingLabel={editing ? '저장하는 중...' : '만드는 중...'}>
+              {editing ? '수정 저장' : '여행 만들기'}
+            </SubmitButton>
           </FieldGroup>
         </form>
       </CardContent>

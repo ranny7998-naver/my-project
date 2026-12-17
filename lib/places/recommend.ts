@@ -28,8 +28,9 @@ const cityOfSight = new Map(sightData.sights.map((s) => [s.id, s.city]))
 
 export const placeDataRefreshedAt = sightData.refreshedAt
 
-export function recommendSights(area: Area, hotel: LatLng): RecommendedPlace[] {
-  const withDistance = sights.map((s) => ({ ...s, distanceKm: distanceKm(hotel, s) }))
+// Distances are from the nearest of the given hotels; "nearby" takes one hotel.
+export function recommendSights(area: Area, hotels: LatLng[]): RecommendedPlace[] {
+  const withDistance = sights.map((s) => ({ ...s, distanceKm: Math.min(...hotels.map((h) => distanceKm(h, s))) }))
   const pool =
     area === 'nearby'
       ? withDistance.filter((s) => s.distanceKm <= NEARBY_KM)

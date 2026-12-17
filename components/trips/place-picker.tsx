@@ -5,28 +5,36 @@ import { Badge } from '@/components/ui/badge'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { recommendSights, type Area } from '@/lib/places/recommend'
+import type { LatLng } from '@/lib/itinerary/types'
 import type { TripRecord } from '@/lib/trips/record'
 
-const AREAS: { value: Area; label: string }[] = [
-  { value: 'nearby', label: '숙소 주변' },
-  { value: 'osaka', label: '오사카 주요 명소' },
-  { value: 'kyoto', label: '교토 주요 명소' },
-]
+type Range = { value: string; label: string; area: Area; hotels: LatLng[]; from: string }
+
+// One "{숙소} 주변" range per hotel, then the two city ranges measured from the nearest hotel.
+function rangesOf(trip: TripRecord): Range[] {
+  const hotels = trip.stays.map((s) => s.hotel)
+  return [
+    ...hotels.map((h, i) => ({ value: `stay-${i}`, label: `${h.name} 주변`, area: 'nearby' as const, hotels: [h], from: '숙소' })),
+    { value: 'osaka', label: '오사카 주요 명소', area: 'osaka', hotels, from: '가까운 숙소' },
+    { value: 'kyoto', label: '교토 주요 명소', area: 'kyoto', hotels, from: '가까운 숙소' },
+  ]
+}
 
 export function PlacePicker({ trip }: { trip: TripRecord }) {
   const chosen = new Set(trip.places.map((p) => p.id))
+  const ranges = rangesOf(trip)
 
   return (
-    <Tabs defaultValue="nearby">
+    <Tabs defaultValue={ranges[0].value}>
       <TabsList className="h-auto max-w-full flex-wrap justify-start">
-        {AREAS.map((a) => (
+        {ranges.map((a) => (
           <TabsTrigger key={a.value} value={a.value}>
             {a.label}
           </TabsTrigger>
         ))}
       </TabsList>
-      {AREAS.map((area) => {
-        const places = recommendSights(area.value, trip.hotel)
+      {ranges.map((area) => {
+        const places = recommendSights(area.area, area.hotels)
         return (
           <TabsContent key={area.value} value={area.value}>
             {places.length === 0 ? (
@@ -34,7 +42,7 @@ export function PlacePicker({ trip }: { trip: TripRecord }) {
                 <EmptyHeader>
                   <EmptyTitle>추천할 장소가 없습니다</EmptyTitle>
                   <EmptyDescription>
-                    {area.value === 'nearby'
+                    {area.area === 'nearby'
                       ? '숙소 3km 안에 받아 둔 명소가 없습니다. 오사카나 교토 주요 명소에서 골라 보세요.'
                       : '추천 장소를 불러오지 못했습니다.'}
                   </EmptyDescription>
@@ -48,7 +56,7 @@ export function PlacePicker({ trip }: { trip: TripRecord }) {
                       <p className="truncate font-medium">{p.name}</p>
                       <p className="truncate text-sm text-muted-foreground">
                         {p.name !== p.originalName && `${p.originalName} · `}
-                        {KIND_LABELS[p.kind]} · 숙소에서 {p.distanceKm!.toFixed(1)}km
+                        {KIND_LABELS[p.kind]} · {area.from}에서 {p.distanceKm!.toFixed(1)}km
                       </p>
                     </div>
                     {chosen.has(p.id) ? (

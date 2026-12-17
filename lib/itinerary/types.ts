@@ -30,6 +30,12 @@ export type TripPlace = LatLng & {
 
 export type Hotel = LatLng & { name: string }
 
+// One 숙소 기간: the hotel slept in from the night of checkIn until the morning of checkOut.
+export type Stay = { hotel: Hotel; checkIn: LocalDate; checkOut: LocalDate }
+
+// Where a day starts (출발지) or ends (도착지): Kansai Airport or a hotel.
+export type Endpoint = LatLng & { kind: 'airport' | 'hotel'; name: string }
+
 export type AgeGroup = 'infant' | 'child' | 'teen' | 'adult' | 'senior'
 
 export type MealSlot = 'lunch' | 'dinner'
@@ -50,7 +56,7 @@ export type Delays = Record<LocalDate, Record<string, number>>
 export type TripInput = {
   arrival: LocalDateTime
   departure: LocalDateTime
-  hotel: Hotel
+  stays: Stay[]
   places: TripPlace[]
   meals: MealChoices
 }
@@ -85,8 +91,13 @@ export type DayTimetable = {
   date: LocalDate
   kind: DayKind
   wakeAt?: string
+  from: Endpoint
   departAt: string
+  to: Endpoint
+  // Travel from the last stop to 도착지, and the time of arrival there.
+  arriveTravelMinutes: number
+  arriveAt: string
+  // 하루 마감; on the departure day, the time to be at the airport.
   cutoff: string
-  airportLeaveAt?: string
   items: TimetableItem[]
 }

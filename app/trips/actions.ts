@@ -5,7 +5,8 @@ import { redirect } from 'next/navigation'
 
 import { dropPlaces, planTrip } from '@/lib/itinerary/schedule'
 import { resolveGoogleMapsLink } from '@/lib/itinerary/resolve-link'
-import type { MealSlot, TripPlace } from '@/lib/itinerary/types'
+import { checkStays } from '@/lib/itinerary/stays'
+import type { MealSlot, Stay, TripPlace } from '@/lib/itinerary/types'
 import { findRestaurant, findSight } from '@/lib/places/lookup'
 import { createClient } from '@/lib/supabase/server'
 import { AGE_GROUPS, TRIP_COLUMNS, toInput, toRecord, type TripRecord, type TripRow } from '@/lib/trips/record'
@@ -44,6 +45,8 @@ async function saveWithPlaces(trip: TripRecord, places: TripPlace[]) {
 }
 
 const LOCAL_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
+const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/
+const MAX_STAYS = 10
 
 export async function createTrip(_prev: FormState, formData: FormData): Promise<FormState> {
   const supabase = await requireSignedIn()
@@ -60,16 +63,34 @@ export async function createTrip(_prev: FormState, formData: FormData): Promise<
   })).filter((t) => t.count > 0)
   if (travelers.length === 0) return { error: '인원을 한 명 이상 넣어 주세요.' }
 
-  const hotel = await resolveGoogleMapsLink(String(formData.get('hotelLink') ?? ''))
-  if (!hotel) return { error: `숙소: ${LINK_ERROR}. 구글맵에서 숙소의 공유 링크를 복사해 넣어 주세요.` }
+  // Each 숙소 기간 arrives as one row of stayLink / stayCheckIn / stayCheckOut.
+  const links = formData.getAll('stayLink').map(String)
+  const checkIns = formData.getAll('stayCheckIn').map(String)
+  const checkOuts = formData.getAll('stayCheckOut').map(String)
+  if (links.length > MAX_STAYS) return { error: `숙소는 ${MAX_STAYS}곳까지 넣을 수 있습니다.` }
+  if (links.some((_, i) => !LOCAL_DATE.test(checkIns[i] ?? '') || !LOCAL_DATE.test(checkOuts[i] ?? ''))) {
+    return { error: '숙소마다 체크인 날짜와 체크아웃 날짜를 넣어 주세요.' }
+  }
+  const dates = links.map((_, i) => ({ checkIn: checkIns[i], checkOut: checkOuts[i] }))
+  const stayError = checkStays(arrival.slice(0, 10), departure.slice(0, 10), dates)
+  if (stayError) return { error: stayError }
 
-  const input = { arrival, departure, hotel, places: [], meals: {} }
+  const hotels = await Promise.all(links.map((link) => resolveGoogleMapsLink(link)))
+  const unreadable = hotels.findIndex((h) => !h)
+  if (unreadable >= 0) {
+    return { error: `${unreadable + 1}번째 숙소: ${LINK_ERROR}. 구글맵에서 숙소의 공유 링크를 복사해 넣어 주세요.` }
+  }
+  const stays: Stay[] = dates
+    .map((d, i) => ({ hotel: hotels[i]!, ...d }))
+    .sort((a, b) => a.checkIn.localeCompare(b.checkIn))
+
+  const input = { arrival, departure, stays, places: [], meals: {} }
   const { data, error } = await supabase
     .from('trips')
     .insert({
       arrival_at: arrival,
       departure_at: departure,
-      hotel,
+      stays,
       travelers,
       plan: planTrip(input),
     })

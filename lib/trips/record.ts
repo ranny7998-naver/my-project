@@ -1,10 +1,10 @@
 import type {
   AgeGroup,
   Delays,
-  Hotel,
   LocalDateTime,
   MealChoices,
   Plan,
+  Stay,
   TripInput,
   TripPlace,
 } from '@/lib/itinerary/types'
@@ -15,7 +15,7 @@ export type TripRecord = {
   id: string
   arrival: LocalDateTime
   departure: LocalDateTime
-  hotel: Hotel
+  stays: Stay[]
   travelers: Travelers
   places: TripPlace[]
   meals: MealChoices
@@ -23,13 +23,13 @@ export type TripRecord = {
   delays: Delays
 }
 
-export const TRIP_COLUMNS = 'id, arrival_at, departure_at, hotel, travelers, places, meals, plan, delays'
+export const TRIP_COLUMNS = 'id, arrival_at, departure_at, stays, travelers, places, meals, plan, delays'
 
 export type TripRow = {
   id: string
   arrival_at: string
   departure_at: string
-  hotel: Hotel
+  stays: Stay[]
   travelers: Travelers
   places: TripPlace[]
   meals: MealChoices
@@ -43,7 +43,7 @@ export function toRecord(row: TripRow): TripRecord {
     // Postgres returns "2027-01-10T15:00:00"; the app works in minutes.
     arrival: row.arrival_at.slice(0, 16),
     departure: row.departure_at.slice(0, 16),
-    hotel: row.hotel,
+    stays: row.stays,
     travelers: row.travelers,
     places: row.places,
     meals: row.meals,
@@ -56,10 +56,15 @@ export function toInput(record: TripRecord): TripInput {
   return {
     arrival: record.arrival,
     departure: record.departure,
-    hotel: record.hotel,
+    stays: record.stays,
     places: record.places,
     meals: record.meals,
   }
+}
+
+// The trip's title: its first hotel, and how many more follow.
+export function describeStays(stays: Stay[]): string {
+  return stays.length > 1 ? `${stays[0].hotel.name} 외 ${stays.length - 1}곳` : stays[0].hotel.name
 }
 
 export const AGE_GROUPS: { value: AgeGroup; label: string }[] = [

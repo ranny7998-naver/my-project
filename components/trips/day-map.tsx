@@ -6,9 +6,9 @@ import { useEffect, useRef } from 'react'
 
 export type MapStop = { lat: number; lng: number; label: string; name: string; tone: 'hotel' | 'place' | 'meal' }
 
-// Draws the day's 동선: numbered stops joined in visiting order by straight
-// lines on OpenStreetMap tiles. Leaflet touches `window`, so it loads in the effect.
-export function DayMap({ stops }: { stops: MapStop[] }) {
+// Draws the day's 동선: numbered stops, and a straight line along the path from
+// 출발지 to 도착지 on OpenStreetMap tiles. Leaflet touches `window`, so it loads in the effect.
+export function DayMap({ stops, path }: { stops: MapStop[]; path: { lat: number; lng: number }[] }) {
   const container = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -22,7 +22,7 @@ export function DayMap({ stops }: { stops: MapStop[] }) {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자',
       }).addTo(map)
       const points = stops.map((s) => L.latLng(s.lat, s.lng))
-      L.polyline(points, { className: 'day-map-route', weight: 3, opacity: 0.8 }).addTo(map)
+      L.polyline(path.map((p) => L.latLng(p.lat, p.lng)), { className: 'day-map-route', weight: 3, opacity: 0.8 }).addTo(map)
       for (const s of stops) {
         L.marker([s.lat, s.lng], {
           title: s.name,
@@ -44,7 +44,7 @@ export function DayMap({ stops }: { stops: MapStop[] }) {
       disposed = true
       map?.remove()
     }
-  }, [stops])
+  }, [stops, path])
 
   return (
     <div

@@ -8,11 +8,13 @@ import { buttonVariants } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { directionsUrl } from '@/lib/itinerary/google-maps'
-import type { DayTimetable as Day, LatLng, TimetableItem } from '@/lib/itinerary/types'
+import type { DayTimetable as Day, Endpoint, LatLng, TimetableItem } from '@/lib/itinerary/types'
 import { restaurantsNear } from '@/lib/places/recommend'
 import type { TripRecord } from '@/lib/trips/record'
 
 const MEAL_LABELS = { lunch: '점심', dinner: '저녁' } as const
+
+const overLabel = (day: Day) => (day.kind === 'departure' ? `공항 도착 ${day.cutoff}에 늦음` : `하루 마감 ${day.cutoff} 넘김`)
 
 function DirectionsLink({ from, to, name }: { from: LatLng; to: LatLng; name: string }) {
   return (
@@ -103,7 +105,7 @@ function ItemRow({ trip, day, item, from }: { trip: TripRecord; day: Day; item: 
           <div className="flex flex-wrap gap-1.5">
             {isPlace && <Badge variant="outline">{item.place.source === 'google-link' ? '직접 추가' : KIND_LABELS[item.place.kind]}</Badge>}
             {hoursUnknown && <Badge variant="secondary">{CHECK_BEFORE_VISIT}</Badge>}
-            {item.overCutoff && <Badge variant="destructive">하루 마감 {day.cutoff} 넘김</Badge>}
+            {item.overCutoff && <Badge variant="destructive">{overLabel(day)}</Badge>}
           </div>
         </div>
       </div>
@@ -125,7 +127,9 @@ function OverCutoffAlert({ trip, day }: { trip: TripRecord; day: Day }) {
   if (over.length === 0) return null
   return (
     <Alert variant="destructive">
-      <AlertTitle>하루 마감 {day.cutoff}을 넘기는 장소가 있습니다</AlertTitle>
+      <AlertTitle>
+        {day.kind === 'departure' ? `공항 도착 ${day.cutoff}에 늦는 장소가 있습니다` : `하루 마감 ${day.cutoff}을 넘기는 장소가 있습니다`}
+      </AlertTitle>
       <AlertDescription>
         <form action={dropOverCutoff.bind(null, trip.id, day.date)} className="mt-2 flex flex-col gap-2">
           <p>뺄 장소를 고르세요. 고른 장소는 넣지 못한 장소로 옮겨집니다.</p>
@@ -144,8 +148,47 @@ function OverCutoffAlert({ trip, day }: { trip: TripRecord; day: Day }) {
   )
 }
 
+const sameSpot = (a: LatLng, b: LatLng) => a.lat === b.lat && a.lng === b.lng
+const endpointLabel = (p: Endpoint) => (p.kind === 'airport' ? '공' : '숙')
+
+function EndpointRow({
+  time,
+  title,
+  detail,
+  late,
+  directions,
+}: {
+  time: string
+  title: string
+  detail?: string
+  late?: string
+  directions?: { from: LatLng; to: Endpoint }
+}) {
+  return (
+    <li className="flex flex-col gap-3 py-4" aria-label={`${time} ${title}`}>
+      <div className="flex items-start gap-3">
+        <span className="w-24 shrink-0 font-mono text-sm tabular-nums">{time}</span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <p className="font-medium">{title}</p>
+          {detail && <p className="text-sm text-muted-foreground">{detail}</p>}
+          {late && (
+            <div>
+              <Badge variant="destructive">{late}</Badge>
+            </div>
+          )}
+        </div>
+      </div>
+      {directions && (
+        <div className="sm:pl-27">
+          <DirectionsLink from={directions.from} to={directions.to} name={directions.to.name} />
+        </div>
+      )}
+    </li>
+  )
+}
+
 export function DayTimetable({ trip, day }: { trip: TripRecord; day: Day }) {
-  // Each item's directions start where the previous stop ended (the hotel first).
+  // Each item's directions start where the previous stop ended (출발지 first).
   const route = day.items.reduce<{ from: LatLng[]; stops: MapStop[]; order: number }>(
     (acc, item) => {
       const here = acc.stops.at(-1)!
@@ -168,12 +211,18 @@ export function DayTimetable({ trip, day }: { trip: TripRecord; day: Day }) {
         order,
       }
     },
-    { from: [], stops: [{ ...trip.hotel, label: '숙', name: trip.hotel.name, tone: 'hotel' }], order: 0 }
+    { from: [], stops: [{ lat: day.from.lat, lng: day.from.lng, label: endpointLabel(day.from), name: day.from.name, tone: 'hotel' }], order: 0 }
   )
+  const lastStop = route.stops.at(-1)!
   const rows = day.items.map((item, i) => (
     <ItemRow key={item.key} trip={trip} day={day} item={item} from={route.from[i]} />
   ))
-  const stops = route.stops
+  // A day that stays at one hotel with nothing planned has no route to show.
+  const idle = rows.length === 0 && sameSpot(day.from, day.to)
+  const path = [...route.stops, { lat: day.to.lat, lng: day.to.lng }]
+  const stops = sameSpot(lastStop, day.to) || sameSpot(route.stops[0], day.to)
+    ? route.stops
+    : [...route.stops, { lat: day.to.lat, lng: day.to.lng, label: endpointLabel(day.to), name: day.to.name, tone: 'hotel' as const }]
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
@@ -181,26 +230,34 @@ export function DayTimetable({ trip, day }: { trip: TripRecord; day: Day }) {
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
           <span className="font-medium">{DAY_KIND_LABELS[day.kind]}</span>
           {day.wakeAt && <span>기상 {day.wakeAt}</span>}
-          <span>{day.kind === 'arrival' ? `숙소 출발 ${day.departAt}` : `출발 ${day.departAt}`}</span>
-          {day.airportLeaveAt ? <span>공항으로 출발 {day.airportLeaveAt}</span> : <span>하루 마감 {day.cutoff}</span>}
+          <span>
+            {day.from.name} 출발 {day.departAt}
+          </span>
+          {day.kind === 'departure' ? <span>공항 도착 {day.cutoff}까지</span> : <span>하루 마감 {day.cutoff}</span>}
         </div>
         <OverCutoffAlert trip={trip} day={day} />
-        {rows.length === 0 ? (
+        {idle ? (
           <Empty className="border">
             <EmptyHeader>
               <EmptyTitle>이날은 일정이 없습니다</EmptyTitle>
-              <EmptyDescription>
-                {day.kind === 'departure'
-                  ? `${day.airportLeaveAt}에 공항으로 출발합니다.`
-                  : '장소를 더 고르면 이날에도 일정이 들어갑니다.'}
-              </EmptyDescription>
+              <EmptyDescription>장소를 더 고르면 이날에도 일정이 들어갑니다.</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
-          <ol className="flex flex-col divide-y">{rows}</ol>
+          <ol className="flex flex-col divide-y">
+            <EndpointRow time={day.departAt} title={`${day.from.name} 출발`} />
+            {rows}
+            <EndpointRow
+              time={day.arriveAt}
+              title={`${day.to.name} 도착`}
+              detail={day.arriveTravelMinutes > 0 ? `이동 약 ${day.arriveTravelMinutes}분` : undefined}
+              late={day.kind === 'departure' && day.arriveAt > day.cutoff ? overLabel(day) : undefined}
+              directions={{ from: lastStop, to: day.to }}
+            />
+          </ol>
         )}
       </div>
-      <DayMap stops={stops} />
+      <DayMap stops={stops} path={path} />
     </div>
   )
 }

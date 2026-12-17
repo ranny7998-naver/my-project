@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import { NewTripForm } from '@/components/trips/new-trip-form'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { createClient } from '@/lib/supabase/server'
-import { describeTravelers, formatDateTimeKo } from '@/lib/trips/record'
+import { describeStays, describeTravelers, formatDateTimeKo } from '@/lib/trips/record'
 import { listTrips } from '@/lib/trips/repo'
 
 export default async function TripsPage() {
@@ -28,7 +28,7 @@ export default async function TripsPage() {
                 <Link href={`/trips/${trip.id}`} className="block rounded-xl focus-visible:outline-2">
                   <Card className="transition-colors hover:bg-muted/50">
                     <CardHeader>
-                      <CardTitle>{trip.hotel.name}</CardTitle>
+                      <CardTitle>{describeStays(trip.stays)}</CardTitle>
                       <CardDescription>
                         {formatDateTimeKo(trip.arrival)} 도착 · {formatDateTimeKo(trip.departure)} 출발 ·{' '}
                         {describeTravelers(trip.travelers)}

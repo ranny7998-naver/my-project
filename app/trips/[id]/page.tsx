@@ -10,7 +10,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { buildTimetable } from '@/lib/itinerary/schedule'
 import { createClient } from '@/lib/supabase/server'
-import { describeTravelers, formatDateKo, formatDateTimeKo, toInput } from '@/lib/trips/record'
+import { describeStays, describeTravelers, formatDateKo, formatDateTimeKo, toInput } from '@/lib/trips/record'
 import { getTrip } from '@/lib/trips/repo'
 
 export default async function TripPage({ params }: PageProps<'/trips/[id]'>) {
@@ -30,10 +30,20 @@ export default async function TripPage({ params }: PageProps<'/trips/[id]'>) {
         <Link href="/trips" className={buttonVariants({ variant: 'link', size: 'sm', className: 'w-fit px-0' })}>
           ← 내 여행
         </Link>
-        <h1 className="font-heading text-2xl font-semibold">{trip.hotel.name}</h1>
+        <h1 className="font-heading text-2xl font-semibold">{describeStays(trip.stays)}</h1>
         <p className="text-sm text-muted-foreground">
           {formatDateTimeKo(trip.arrival)} 도착 · {formatDateTimeKo(trip.departure)} 출발 · {describeTravelers(trip.travelers)}
         </p>
+        <ul aria-label="숙소" className="flex flex-col gap-1 text-sm">
+          {trip.stays.map((stay) => (
+            <li key={stay.checkIn}>
+              <span className="font-medium">{stay.hotel.name}</span>{' '}
+              <span className="text-muted-foreground">
+                {formatDateKo(stay.checkIn)} 체크인 – {formatDateKo(stay.checkOut)} 체크아웃
+              </span>
+            </li>
+          ))}
+        </ul>
       </header>
 
       <section aria-labelledby="timetable" className="flex flex-col gap-4">

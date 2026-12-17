@@ -81,11 +81,19 @@ function MealPicker({ tripId, date, item }: { tripId: string; date: string; item
   )
 }
 
+const stopOf = (item: TimetableItem) =>
+  item.type === 'place' ? item.place : item.type === 'hotel' ? item.hotel : item.restaurant
+
 function ItemRow({ trip, day, item, from }: { trip: TripRecord; day: Day; item: TimetableItem; from: LatLng }) {
   const isPlace = item.type === 'place'
-  const target = isPlace ? item.place : item.restaurant
-  const title = isPlace ? item.place.name : `${MEAL_LABELS[item.meal]}${item.restaurant ? ` · ${item.restaurant.name}` : ''}`
-  const hoursUnknown = target ? !target.hoursKnown : false
+  const target = stopOf(item)
+  const title =
+    item.type === 'place'
+      ? item.place.name
+      : item.type === 'hotel'
+        ? `숙소 · ${item.hotel.name}`
+        : `${MEAL_LABELS[item.meal]}${item.restaurant ? ` · ${item.restaurant.name}` : ''}`
+  const hoursUnknown = item.type !== 'hotel' && target && 'hoursKnown' in target ? !target.hoursKnown : false
 
   return (
     <li
@@ -103,6 +111,7 @@ function ItemRow({ trip, day, item, from }: { trip: TripRecord; day: Day; item: 
             {item.travelMinutes > 0 && `이동 약 ${item.travelMinutes}분 · `}머무는 시간 {item.stayMinutes}분
           </p>
           <div className="flex flex-wrap gap-1.5">
+            {item.type === 'hotel' && <Badge variant="outline">숙소</Badge>}
             {isPlace && <Badge variant="outline">{item.place.source === 'google-link' ? '직접 추가' : KIND_LABELS[item.place.kind]}</Badge>}
             {hoursUnknown && <Badge variant="secondary">{CHECK_BEFORE_VISIT}</Badge>}
             {item.overCutoff && <Badge variant="destructive">{overLabel(day)}</Badge>}
@@ -192,7 +201,7 @@ export function DayTimetable({ trip, day }: { trip: TripRecord; day: Day }) {
   const route = day.items.reduce<{ from: LatLng[]; stops: MapStop[]; order: number }>(
     (acc, item) => {
       const here = acc.stops.at(-1)!
-      const target = item.type === 'place' ? item.place : item.restaurant
+      const target = stopOf(item)
       const order = item.type === 'place' ? acc.order + 1 : acc.order
       return {
         from: [...acc.from, { lat: here.lat, lng: here.lng }],
@@ -202,9 +211,9 @@ export function DayTimetable({ trip, day }: { trip: TripRecord; day: Day }) {
               {
                 lat: target.lat,
                 lng: target.lng,
-                label: item.type === 'place' ? String(order) : '식',
+                label: item.type === 'place' ? String(order) : item.type === 'hotel' ? '숙' : '식',
                 name: target.name,
-                tone: item.type === 'place' ? 'place' : 'meal',
+                tone: item.type === 'place' ? 'place' : item.type === 'hotel' ? 'hotel' : 'meal',
               },
             ]
           : acc.stops,

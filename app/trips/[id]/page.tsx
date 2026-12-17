@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation'
 import { updateTrip } from '@/app/trips/actions'
 import { DayTimetable } from '@/components/trips/day-timetable'
 import { DAY_KIND_LABELS } from '@/components/trips/labels'
+import { HotelVisits } from '@/components/trips/hotel-visits'
 import { LinkedPlaceForm } from '@/components/trips/linked-place-form'
 import { PlacePicker } from '@/components/trips/place-picker'
 import { SelectedPlaces } from '@/components/trips/selected-places'
@@ -27,7 +28,7 @@ export default async function TripPage({ params }: PageProps<'/trips/[id]'>) {
 
   const days = buildTimetable(toInput(trip), trip.plan, trip.delays)
   // A saved edit changes these, which remounts the form so it shows the saved values.
-  const formKey = JSON.stringify([trip.arrival, trip.departure, trip.stays, trip.travelers])
+  const formKey = JSON.stringify([trip.arrival, trip.departure, trip.stays, trip.travelers, trip.settings])
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-10 px-4 py-8 sm:px-6">
@@ -76,6 +77,7 @@ export default async function TripPage({ params }: PageProps<'/trips/[id]'>) {
           </h2>
           <PlacePicker trip={trip} />
           <LinkedPlaceForm tripId={trip.id} />
+          <HotelVisits trip={trip} />
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <h2 className="font-heading text-xl font-semibold">고른 장소</h2>

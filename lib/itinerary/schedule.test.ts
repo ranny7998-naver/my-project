@@ -356,3 +356,40 @@ describe('당일 귀국 여행', () => {
     expect(days[0].departAt).toBe('09:00')
   })
 })
+
+describe('하루 시간 설정', () => {
+  it('기상·출발·하루 마감을 바꾸면 중간 날짜 시간표가 그 시각을 따른다', () => {
+    const t = trip([dotonbori], { settings: { wake: '08:00', start: '10:00', end: '18:00' } })
+    const day = buildTimetable(t, planTrip(t))[1]
+    expect(day.wakeAt).toBe('08:00')
+    expect(day.departAt).toBe('10:00')
+    expect(day.cutoff).toBe('18:00')
+  })
+
+  it('하루 마감을 앞당기면 더는 들어가지 않는 장소가 넣지 못한 장소로 남는다', () => {
+    const places = [osakaCastle, dotonbori, kaiyukan, kiyomizu, fushimi, kinkakuji]
+    const loose = planTrip(trip(places))
+    const tight = planTrip(trip(places, { settings: { wake: '07:30', start: '09:00', end: '12:00' } }))
+    expect(tight.unplaced.length).toBeGreaterThan(loose.unplaced.length)
+  })
+})
+
+describe('숙소 들르기', () => {
+  const visit = { id: 'hotel:1', date: '2027-01-11', hotel: namba, at: '14:00', stayMinutes: 60 }
+
+  it('정한 시각에 숙소에 도착하고 그 앞뒤 장소 사이에 들어간다', () => {
+    const t = trip([dotonbori, osakaCastle], { hotelVisits: [visit] })
+    const items = buildTimetable(t, planTrip(t))[1].items
+    const hotel = items.find((i) => i.type === 'hotel')
+    expect(hotel?.arriveAt).toBe('14:00')
+    expect(hotel?.leaveAt).toBe('15:00')
+    const times = items.map((i) => toMin(i.arriveAt))
+    expect(times).toEqual([...times].sort((a, b) => a - b))
+  })
+
+  it('장소가 없는 날에도 숙소 들르기는 시간표에 남는다', () => {
+    const t = trip([], { hotelVisits: [visit] })
+    const items = buildTimetable(t, planTrip(t))[1].items
+    expect(items.map((i) => i.type)).toEqual(['hotel'])
+  })
+})

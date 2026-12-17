@@ -1,26 +1,26 @@
-import type {
-  DayKind,
-  DayTimetable,
-  Delays,
-  Endpoint,
-  Hotel,
-  LatLng,
-  LocalDate,
-  MealSlot,
-  PlaceKind,
-  Plan,
-  Stay,
-  TimetableItem,
-  TripInput,
-  TripPlace,
+import {
+  DEFAULT_DAY_SETTINGS,
+  type DayKind,
+  type DayTimetable,
+  type Delays,
+  type Endpoint,
+  type Hotel,
+  type HotelVisit,
+  type LatLng,
+  type LocalDate,
+  type MealSlot,
+  type PlaceKind,
+  type Plan,
+  type Stay,
+  type TimetableItem,
+  type TripInput,
+  type TripPlace,
 } from './types'
 
 // Spec assumptions (docs/specs/osaka-kyoto-itinerary/spec.md, "Assumptions").
+// 기상, 출발 and 하루 마감 of a full day come from the trip's DaySettings.
 const AIRPORT_EXIT = 60
 const AIRPORT_ARRIVE_BEFORE = 120
-const DAY_START = 9 * 60
-const DAY_END = 20 * 60
-const WAKE_BEFORE_DEPART = 90
 const WALK_LIMIT_KM = 1.2
 
 const STAY_DEFAULTS: Record<PlaceKind, number> = {
@@ -102,6 +102,9 @@ function addDays(date: LocalDate, n: number): LocalDate {
 type DayFrame = {
   date: LocalDate
   kind: DayKind
+  // Minutes between waking up and leaving (출발).
+  wakeBefore: number
+  visits: HotelVisit[]
   from: Endpoint
   to: Endpoint
   start: number
@@ -122,6 +125,10 @@ function hotelForNight(stays: Stay[], date: LocalDate): Endpoint {
 }
 
 function dayFrames(trip: TripInput): DayFrame[] {
+  const settings = trip.settings ?? DEFAULT_DAY_SETTINGS
+  const dayStart = toMinutes(settings.start)
+  const dayEnd = toMinutes(settings.end)
+  const wakeBefore = Math.max(0, dayStart - toMinutes(settings.wake))
   const [arrivalDate, arrivalClock] = trip.arrival.split('T')
   const [departureDate, departureClock] = trip.departure.split('T')
   const frames: DayFrame[] = []
@@ -130,11 +137,23 @@ function dayFrames(trip: TripInput): DayFrame[] {
     const isDeparture = date === departureDate
     const from = isArrival ? KANSAI_AIRPORT : hotelForNight(trip.stays, addDays(date, -1))
     const to = isDeparture ? KANSAI_AIRPORT : hotelForNight(trip.stays, date)
-    const start = isArrival ? Math.max(DAY_START, toMinutes(arrivalClock) + AIRPORT_EXIT) : DAY_START
+    const start = isArrival ? Math.max(dayStart, toMinutes(arrivalClock) + AIRPORT_EXIT) : dayStart
+    const visits = (trip.hotelVisits ?? [])
+      .filter((v) => v.date === date)
+      .sort((a, b) => toMinutes(a.at) - toMinutes(b.at))
     if (isDeparture) {
-      frames.push({ date, kind: 'departure', from, to, start, cutoff: toMinutes(departureClock) - AIRPORT_ARRIVE_BEFORE })
+      frames.push({
+        date,
+        kind: 'departure',
+        wakeBefore,
+        visits,
+        from,
+        to,
+        start,
+        cutoff: toMinutes(departureClock) - AIRPORT_ARRIVE_BEFORE,
+      })
     } else {
-      frames.push({ date, kind: isArrival ? 'arrival' : 'full', from, to, start, cutoff: DAY_END })
+      frames.push({ date, kind: isArrival ? 'arrival' : 'full', wakeBefore, visits, from, to, start, cutoff: dayEnd })
     }
   }
   return frames
@@ -185,9 +204,36 @@ function simulateDay(
     if (restaurant) here = restaurant
   }
 
+  // A 숙소 visit goes in before the first stop that would start after its time.
+  const pending = [...frame.visits]
+  const visitHotel = (visit: HotelVisit) => {
+    const travel = legMinutes(here, visit.hotel)
+    const stay = visit.stayMinutes + (delays[visit.id] ?? 0)
+    const arrive = Math.max(clock + travel, toMinutes(visit.at))
+    const leave = arrive + stay
+    const overCutoff = late(leave, visit.hotel)
+    if (overCutoff) fits = false
+    items.push({
+      type: 'hotel',
+      key: visit.id,
+      hotel: visit.hotel,
+      travelMinutes: travel,
+      arriveAt: formatClock(arrive),
+      leaveAt: formatClock(leave),
+      stayMinutes: stay,
+      overCutoff,
+    })
+    clock = leave
+    here = visit.hotel
+  }
+  const visitsBefore = (nextArrival: number) => {
+    while (pending.length > 0 && toMinutes(pending[0].at) <= nextArrival) visitHotel(pending.shift()!)
+  }
+
   for (const place of places) {
     tryMeal('lunch')
     tryMeal('dinner')
+    visitsBefore(clock + legMinutes(here, place))
     const travel = legMinutes(here, place)
     const stay = stayMinutesOf(place) + (delays[place.id] ?? 0)
     const arrive = clock + travel
@@ -211,6 +257,7 @@ function simulateDay(
     tryMeal('lunch')
     tryMeal('dinner')
   }
+  visitsBefore(Infinity)
   return { items, fits, end: clock, here }
 }
 
@@ -288,7 +335,7 @@ export function buildTimetable(trip: TripInput, plan: Plan, delays: Delays = {})
     return {
       date: frame.date,
       kind: frame.kind,
-      wakeAt: frame.kind === 'arrival' || startsAtAirport ? undefined : formatClock(departAt - WAKE_BEFORE_DEPART),
+      wakeAt: frame.kind === 'arrival' || startsAtAirport ? undefined : formatClock(departAt - frame.wakeBefore),
       from: frame.from,
       departAt: formatClock(departAt),
       to: frame.to,

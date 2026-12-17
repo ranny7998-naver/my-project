@@ -1,6 +1,8 @@
 import type {
   AgeGroup,
+  DaySettings,
   Delays,
+  HotelVisit,
   LocalDateTime,
   MealChoices,
   Plan,
@@ -21,9 +23,12 @@ export type TripRecord = {
   meals: MealChoices
   plan: Plan
   delays: Delays
+  settings: DaySettings
+  hotelVisits: HotelVisit[]
 }
 
-export const TRIP_COLUMNS = 'id, arrival_at, departure_at, stays, travelers, places, meals, plan, delays'
+export const TRIP_COLUMNS =
+  'id, arrival_at, departure_at, stays, travelers, places, meals, plan, delays, day_settings, hotel_visits'
 
 export type TripRow = {
   id: string
@@ -35,6 +40,8 @@ export type TripRow = {
   meals: MealChoices
   plan: Plan
   delays: Delays
+  day_settings: DaySettings
+  hotel_visits: HotelVisit[]
 }
 
 export function toRecord(row: TripRow): TripRecord {
@@ -49,6 +56,8 @@ export function toRecord(row: TripRow): TripRecord {
     meals: row.meals,
     plan: row.plan,
     delays: row.delays,
+    settings: row.day_settings,
+    hotelVisits: row.hotel_visits,
   }
 }
 
@@ -59,6 +68,8 @@ export function toInput(record: TripRecord): TripInput {
     stays: record.stays,
     places: record.places,
     meals: record.meals,
+    settings: record.settings,
+    hotelVisits: record.hotelVisits,
   }
 }
 

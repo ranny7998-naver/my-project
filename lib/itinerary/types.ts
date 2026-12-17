@@ -53,12 +53,30 @@ export type Plan = {
 // (a place id, or "lunch" / "dinner").
 export type Delays = Record<LocalDate, Record<string, number>>
 
+// The clock times a full day follows, "HH:mm". 기상 must be before 출발, and 출발 before 하루 마감.
+export type DaySettings = { wake: string; start: string; end: string }
+
+export const DEFAULT_DAY_SETTINGS: DaySettings = { wake: '07:30', start: '09:00', end: '20:00' }
+
+// A stop at a 숙소 during the day (e.g. to rest or drop luggage), at a time the user chose.
+export type HotelVisit = {
+  id: string
+  date: LocalDate
+  hotel: Hotel
+  // "HH:mm": the time to be there. Earlier arrival waits; running late shows the real time.
+  at: string
+  stayMinutes: number
+}
+
 export type TripInput = {
   arrival: LocalDateTime
   departure: LocalDateTime
   stays: Stay[]
   places: TripPlace[]
   meals: MealChoices
+  // Defaults apply when missing.
+  settings?: DaySettings
+  hotelVisits?: HotelVisit[]
 }
 
 export type DayKind = 'arrival' | 'full' | 'departure'
@@ -80,6 +98,16 @@ export type TimetableItem =
       meal: MealSlot
       restaurant?: TripPlace
       near: LatLng
+      travelMinutes: number
+      arriveAt: string
+      leaveAt: string
+      stayMinutes: number
+      overCutoff: boolean
+    }
+  | {
+      type: 'hotel'
+      key: string
+      hotel: Hotel
       travelMinutes: number
       arriveAt: string
       leaveAt: string

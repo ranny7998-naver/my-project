@@ -16,10 +16,16 @@ import {
   FieldSet,
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import type { Hotel } from '@/lib/itinerary/types'
+import { DEFAULT_DAY_SETTINGS, type DaySettings, type Hotel } from '@/lib/itinerary/types'
 import { AGE_GROUPS, type TripRecord } from '@/lib/trips/record'
 
 const initialState: FormState = {}
+
+const DAY_TIME_FIELDS: { name: string; key: keyof DaySettings; label: string }[] = [
+  { name: 'wakeAt', key: 'wake', label: '기상' },
+  { name: 'startAt', key: 'start', label: '출발' },
+  { name: 'endAt', key: 'end', label: '하루 마감' },
+]
 
 // `hotel` is set for a 숙소 that is already saved: a blank link keeps it.
 type StayRow = { id: number; link: string; checkIn: string; checkOut: string; hotel?: Hotel }
@@ -107,6 +113,26 @@ export function TripForm({ action, trip }: Props) {
                 />
               </Field>
             </div>
+            <FieldSet>
+              <FieldLegend variant="label">하루 시간</FieldLegend>
+              <FieldDescription>
+                여행일마다 이 시각을 따릅니다. 기상과 출발 사이가 준비 시간이 되고, 하루 마감 안에 그날 마지막 일정을 끝냅니다.
+              </FieldDescription>
+              <div className="grid gap-4 sm:grid-cols-3">
+                {DAY_TIME_FIELDS.map(({ name, key, label }) => (
+                  <Field key={name}>
+                    <FieldLabel htmlFor={name}>{label}</FieldLabel>
+                    <Input
+                      id={name}
+                      name={name}
+                      type="time"
+                      required
+                      defaultValue={(trip?.settings ?? DEFAULT_DAY_SETTINGS)[key]}
+                    />
+                  </Field>
+                ))}
+              </div>
+            </FieldSet>
             {sameDay ? (
               <FieldDescription>
                 도착과 귀국이 같은 날이라 숙소는 넣지 않습니다. 하루 일정은 공항에서 시작해 공항에서 끝납니다.

@@ -7,7 +7,8 @@ import { dropPlaces, planTrip } from '@/lib/itinerary/schedule'
 import { resolveGoogleMapsLink } from '@/lib/itinerary/resolve-link'
 import { checkStays } from '@/lib/itinerary/stays'
 import { checkTripLength } from '@/lib/itinerary/trip-length'
-import type { Hotel, MealSlot, Stay, TripPlace } from '@/lib/itinerary/types'
+import { checkDaySettings } from '@/lib/itinerary/day-settings'
+import type { DaySettings, Hotel, HotelVisit, MealSlot, Stay, TripPlace } from '@/lib/itinerary/types'
 import { findRestaurant, findSight } from '@/lib/places/lookup'
 import { createClient } from '@/lib/supabase/server'
 import { AGE_GROUPS, TRIP_COLUMNS, toInput, toRecord, type Travelers, type TripRecord, type TripRow } from '@/lib/trips/record'
@@ -32,7 +33,11 @@ async function loadTrip(id: string) {
   return { supabase, trip: toRecord(data as TripRow) }
 }
 
-async function saveTrip(id: string, patch: Partial<Omit<TripRecord, 'id' | 'arrival' | 'departure'>>) {
+type TripPatch = Partial<Omit<TripRecord, 'id' | 'arrival' | 'departure' | 'settings' | 'hotelVisits'>> & {
+  hotel_visits?: HotelVisit[]
+}
+
+async function saveTrip(id: string, patch: TripPatch) {
   const supabase = await requireSignedIn()
   const { data, error } = await supabase.from('trips').update(patch).eq('id', id).select('id')
   if (error || !data?.length) throw new Error(error?.message ?? 'Trip could not be saved')
@@ -45,6 +50,12 @@ async function saveWithPlaces(trip: TripRecord, places: TripPlace[]) {
   await saveTrip(trip.id, { places, plan, delays: {} })
 }
 
+// A 숙소 stop changes what fits in a day, so it re-plans like a place change does.
+async function saveWithVisits(trip: TripRecord, hotelVisits: HotelVisit[]) {
+  const plan = planTrip(toInput({ ...trip, hotelVisits }))
+  await saveTrip(trip.id, { hotel_visits: hotelVisits, plan, delays: {} })
+}
+
 const LOCAL_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_STAYS = 10
@@ -54,6 +65,7 @@ type TripFields = {
   departure: string
   travelers: Travelers
   stays: Stay[]
+  settings: DaySettings
 }
 
 // A kept 숙소 comes back from the edit form as JSON in a hidden field.
@@ -77,6 +89,14 @@ async function parseTripForm(formData: FormData): Promise<{ error: string } | { 
   if (departure <= arrival) return { error: '귀국편 출발 일시는 도착 일시보다 뒤여야 합니다.' }
   const lengthError = checkTripLength(arrival.slice(0, 10), departure.slice(0, 10))
   if (lengthError) return { error: lengthError }
+
+  const settings: DaySettings = {
+    wake: String(formData.get('wakeAt') ?? ''),
+    start: String(formData.get('startAt') ?? ''),
+    end: String(formData.get('endAt') ?? ''),
+  }
+  const settingsError = checkDaySettings(settings)
+  if (settingsError) return { error: settingsError }
 
   const travelers = AGE_GROUPS.map(({ value }) => ({
     ageGroup: value,
@@ -111,16 +131,16 @@ async function parseTripForm(formData: FormData): Promise<{ error: string } | { 
     .map((d, i) => ({ hotel: hotels[i]!, ...d }))
     .sort((a, b) => a.checkIn.localeCompare(b.checkIn))
 
-  return { fields: { arrival, departure, travelers, stays } }
+  return { fields: { arrival, departure, travelers, stays, settings } }
 }
 
 export async function createTrip(_prev: FormState, formData: FormData): Promise<FormState> {
   const supabase = await requireSignedIn()
   const parsed = await parseTripForm(formData)
   if ('error' in parsed) return parsed
-  const { arrival, departure, travelers, stays } = parsed.fields
+  const { arrival, departure, travelers, stays, settings } = parsed.fields
 
-  const input = { arrival, departure, stays, places: [], meals: {} }
+  const input = { arrival, departure, stays, places: [], meals: {}, settings }
   const { data, error } = await supabase
     .from('trips')
     .insert({
@@ -128,6 +148,7 @@ export async function createTrip(_prev: FormState, formData: FormData): Promise<
       departure_at: departure,
       stays,
       travelers,
+      day_settings: settings,
       plan: planTrip(input),
     })
     .select('id')
@@ -143,16 +164,33 @@ export async function updateTrip(id: string, _prev: FormState, formData: FormDat
   const { supabase, trip } = await loadTrip(id)
   const parsed = await parseTripForm(formData)
   if ('error' in parsed) return parsed
-  const { arrival, departure, travelers, stays } = parsed.fields
+  const { arrival, departure, travelers, stays, settings } = parsed.fields
 
   const firstDay = arrival.slice(0, 10)
   const lastDay = departure.slice(0, 10)
   const meals = Object.fromEntries(Object.entries(trip.meals).filter(([date]) => date >= firstDay && date <= lastDay))
-  const plan = planTrip({ arrival, departure, stays, places: trip.places, meals })
+  // A 숙소 stop stays only while its date is still on the trip and its hotel is still a 숙소.
+  const hotelVisits = trip.hotelVisits.filter(
+    (v) =>
+      v.date >= firstDay &&
+      v.date <= lastDay &&
+      stays.some((s) => s.hotel.lat === v.hotel.lat && s.hotel.lng === v.hotel.lng)
+  )
+  const plan = planTrip({ arrival, departure, stays, places: trip.places, meals, settings, hotelVisits })
 
   const { data, error } = await supabase
     .from('trips')
-    .update({ arrival_at: arrival, departure_at: departure, stays, travelers, meals, plan, delays: {} })
+    .update({
+      arrival_at: arrival,
+      departure_at: departure,
+      stays,
+      travelers,
+      meals,
+      day_settings: settings,
+      hotel_visits: hotelVisits,
+      plan,
+      delays: {},
+    })
     .eq('id', id)
     .select('id')
   if (error || !data?.length) return { error: '여행을 수정하지 못했습니다. 잠시 후 다시 시도해 주세요.' }
@@ -245,4 +283,34 @@ export async function dropOverCutoff(tripId: string, date: string, formData: For
     plan: dropPlaces(trip.plan, date, placeIds),
     delays: { ...trip.delays, [date]: day },
   })
+}
+
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/
+
+// Adds a stop at one of the trip's 숙소 on a day, at a time the user chose.
+export async function addHotelVisit(tripId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const { trip } = await loadTrip(tripId)
+  const stay = trip.stays[Math.floor(Number(formData.get('stay')))]
+  const date = String(formData.get('date') ?? '')
+  const at = String(formData.get('at') ?? '')
+  const stayMinutes = Math.floor(Number(formData.get('stayMinutes')))
+  if (!stay) return { error: '들를 숙소를 골라 주세요.' }
+  if (date < trip.arrival.slice(0, 10) || date > trip.departure.slice(0, 10) || !LOCAL_DATE.test(date)) {
+    return { error: '여행 기간 안의 날짜를 골라 주세요.' }
+  }
+  if (!CLOCK.test(at)) return { error: '숙소에 도착할 시각을 넣어 주세요.' }
+  if (!Number.isFinite(stayMinutes) || stayMinutes < 10 || stayMinutes > 720) {
+    return { error: '머무는 시간은 10분에서 720분 사이로 넣어 주세요.' }
+  }
+  const visit: HotelVisit = { id: `hotel:${crypto.randomUUID()}`, date, hotel: stay.hotel, at, stayMinutes }
+  await saveWithVisits(trip, [...trip.hotelVisits, visit])
+  return { ok: true }
+}
+
+export async function removeHotelVisit(tripId: string, visitId: string) {
+  const { trip } = await loadTrip(tripId)
+  await saveWithVisits(
+    trip,
+    trip.hotelVisits.filter((v) => v.id !== visitId)
+  )
 }

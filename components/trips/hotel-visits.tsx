@@ -2,7 +2,7 @@
 
 import { useActionState } from 'react'
 
-import { addHotelVisit, removeHotelVisit, type FormState } from '@/app/trips/actions'
+import { addHotelVisit, type FormState } from '@/app/trips/actions'
 import { SubmitButton } from '@/components/trips/submit-button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -23,19 +23,19 @@ function tripDates(arrival: string, departure: string): string[] {
   return dates
 }
 
-// Lets the traveller stop at one of the trip's 숙소 during a day, at a time they choose.
+// Adds one of the trip's 숙소 to a day like a place, at a time the traveller chooses.
+// The added stops are listed with the chosen places (see SelectedPlaces).
 export function HotelVisits({ trip }: { trip: TripRecord }) {
   const [state, formAction] = useActionState(addHotelVisit.bind(null, trip.id), initialState)
-  // A same-day round trip has no 숙소 to visit.
+  // A same-day round trip has no 숙소 to add.
   if (trip.stays.length === 0) return null
   const dates = tripDates(trip.arrival, trip.departure)
-  const visits = [...trip.hotelVisits].sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at))
 
   return (
     <FieldSet>
-      <FieldLegend variant="label">숙소에 들르기</FieldLegend>
+      <FieldLegend variant="label">숙소를 일정에 넣기</FieldLegend>
       <FieldDescription>
-        낮에 숙소에 들러 쉬거나 짐을 옮기고 싶을 때, 날짜와 도착할 시각을 정하세요. 그 시각에 맞춰 시간표에 들어갑니다.
+        숙소도 장소처럼 고르면 날짜와 순서, 시각을 동선에 맞춰 정해 드립니다. 꼭 그 날짜와 시각에 들러야 한다면 둘 다 정하세요. 넣은 숙소는 오른쪽 고른 장소에서 뺄 수 있습니다.
       </FieldDescription>
       <form action={formAction}>
         <FieldGroup>
@@ -52,7 +52,8 @@ export function HotelVisits({ trip }: { trip: TripRecord }) {
             </Field>
             <Field>
               <FieldLabel htmlFor="visit-date">날짜</FieldLabel>
-              <select id="visit-date" name="date" className={selectClass} required>
+              <select id="visit-date" name="date" className={selectClass}>
+                <option value="">자동으로 정하기</option>
                 {dates.map((d) => (
                   <option key={d} value={d}>
                     {formatDateKo(d)}
@@ -61,8 +62,8 @@ export function HotelVisits({ trip }: { trip: TripRecord }) {
               </select>
             </Field>
             <Field>
-              <FieldLabel htmlFor="visit-at">도착 시각</FieldLabel>
-              <Input id="visit-at" name="at" type="time" defaultValue="14:00" required />
+              <FieldLabel htmlFor="visit-at">도착 시각 (비우면 자동)</FieldLabel>
+              <Input id="visit-at" name="at" type="time" />
             </Field>
             <Field>
               <FieldLabel htmlFor="visit-minutes">머무는 시간(분)</FieldLabel>
@@ -71,29 +72,10 @@ export function HotelVisits({ trip }: { trip: TripRecord }) {
           </div>
           <FieldError>{state.error}</FieldError>
           <SubmitButton className="w-fit" pendingLabel="넣는 중...">
-            숙소 들르기 넣기
+            숙소 넣기
           </SubmitButton>
         </FieldGroup>
       </form>
-      {visits.length > 0 && (
-        <ul className="flex flex-col divide-y rounded-xl border">
-          {visits.map((v) => (
-            <li key={v.id} className="flex items-center justify-between gap-3 px-4 py-3">
-              <div className="min-w-0">
-                <p className="truncate font-medium">{v.hotel.name}</p>
-                <p className="text-sm text-muted-foreground">
-                  {formatDateKo(v.date)} {v.at} 도착 · {v.stayMinutes}분
-                </p>
-              </div>
-              <form action={removeHotelVisit.bind(null, trip.id, v.id)}>
-                <SubmitButton size="sm" variant="ghost" aria-label={`${v.hotel.name} ${formatDateKo(v.date)} 들르기 빼기`}>
-                  빼기
-                </SubmitButton>
-              </form>
-            </li>
-          ))}
-        </ul>
-      )}
     </FieldSet>
   )
 }

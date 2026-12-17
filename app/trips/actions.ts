@@ -287,21 +287,38 @@ export async function dropOverCutoff(tripId: string, date: string, formData: For
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/
 
-// Adds a stop at one of the trip's 숙소 on a day, at a time the user chose.
+// Adds one of the trip's 숙소 to the trip. With no date and time it joins the
+// chosen places and the planner finds its day and order; with both, it is a
+// fixed stop at that time.
 export async function addHotelVisit(tripId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const { trip } = await loadTrip(tripId)
   const stay = trip.stays[Math.floor(Number(formData.get('stay')))]
   const date = String(formData.get('date') ?? '')
   const at = String(formData.get('at') ?? '')
   const stayMinutes = Math.floor(Number(formData.get('stayMinutes')))
-  if (!stay) return { error: '들를 숙소를 골라 주세요.' }
-  if (date < trip.arrival.slice(0, 10) || date > trip.departure.slice(0, 10) || !LOCAL_DATE.test(date)) {
-    return { error: '여행 기간 안의 날짜를 골라 주세요.' }
-  }
-  if (!CLOCK.test(at)) return { error: '숙소에 도착할 시각을 넣어 주세요.' }
+  if (!stay) return { error: '넣을 숙소를 골라 주세요.' }
   if (!Number.isFinite(stayMinutes) || stayMinutes < 10 || stayMinutes > 720) {
     return { error: '머무는 시간은 10분에서 720분 사이로 넣어 주세요.' }
   }
+  if (date === '' && at === '') {
+    const place: TripPlace = {
+      id: `hotel:${crypto.randomUUID()}`,
+      name: stay.hotel.name,
+      lat: stay.hotel.lat,
+      lng: stay.hotel.lng,
+      kind: 'other',
+      source: 'hotel',
+      stayMinutes,
+      hoursKnown: true,
+    }
+    await saveWithPlaces(trip, [...trip.places, place])
+    return { ok: true }
+  }
+  if (date === '' || at === '') return { error: '날짜와 시각을 함께 넣거나, 둘 다 비워 두세요.' }
+  if (!LOCAL_DATE.test(date) || date < trip.arrival.slice(0, 10) || date > trip.departure.slice(0, 10)) {
+    return { error: '여행 기간 안의 날짜를 골라 주세요.' }
+  }
+  if (!CLOCK.test(at)) return { error: '숙소에 도착할 시각을 넣어 주세요.' }
   const visit: HotelVisit = { id: `hotel:${crypto.randomUUID()}`, date, hotel: stay.hotel, at, stayMinutes }
   await saveWithVisits(trip, [...trip.hotelVisits, visit])
   return { ok: true }

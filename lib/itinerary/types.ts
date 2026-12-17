@@ -15,7 +15,7 @@ export type PlaceKind =
   | 'restaurant'
   | 'other'
 
-export type PlaceSource = 'wikidata' | 'osm' | 'google-link'
+export type PlaceSource = 'wikidata' | 'osm' | 'google-link' | 'hotel'
 
 export type TripPlace = LatLng & {
   id: string

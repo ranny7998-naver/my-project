@@ -1,7 +1,9 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
-import { NewTripForm } from '@/components/trips/new-trip-form'
+import { createTrip } from '@/app/trips/actions'
+import { TripActions } from '@/components/trips/trip-actions'
+import { TripForm } from '@/components/trips/trip-form'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { createClient } from '@/lib/supabase/server'
 import { describeStays, describeTravelers, formatDateTimeKo } from '@/lib/trips/record'
@@ -24,7 +26,7 @@ export default async function TripsPage() {
           </h2>
           <ul className="flex flex-col gap-3">
             {trips.map((trip) => (
-              <li key={trip.id}>
+              <li key={trip.id} className="flex flex-col gap-2">
                 <Link href={`/trips/${trip.id}`} className="block rounded-xl focus-visible:outline-2">
                   <Card className="transition-colors hover:bg-muted/50">
                     <CardHeader>
@@ -36,12 +38,13 @@ export default async function TripsPage() {
                     </CardHeader>
                   </Card>
                 </Link>
+                <TripActions tripId={trip.id} title={describeStays(trip.stays)} />
               </li>
             ))}
           </ul>
         </section>
       )}
-      <NewTripForm />
+      <TripForm action={createTrip} />
     </main>
   )
 }

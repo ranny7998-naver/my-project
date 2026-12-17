@@ -7,10 +7,10 @@ import { dropPlaces, planTrip } from '@/lib/itinerary/schedule'
 import { resolveGoogleMapsLink } from '@/lib/itinerary/resolve-link'
 import { checkStays } from '@/lib/itinerary/stays'
 import { checkTripLength } from '@/lib/itinerary/trip-length'
-import type { MealSlot, Stay, TripPlace } from '@/lib/itinerary/types'
+import type { Hotel, MealSlot, Stay, TripPlace } from '@/lib/itinerary/types'
 import { findRestaurant, findSight } from '@/lib/places/lookup'
 import { createClient } from '@/lib/supabase/server'
-import { AGE_GROUPS, TRIP_COLUMNS, toInput, toRecord, type TripRecord, type TripRow } from '@/lib/trips/record'
+import { AGE_GROUPS, TRIP_COLUMNS, toInput, toRecord, type Travelers, type TripRecord, type TripRow } from '@/lib/trips/record'
 
 export type FormState = { error?: string; ok?: boolean }
 
@@ -49,8 +49,26 @@ const LOCAL_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_STAYS = 10
 
-export async function createTrip(_prev: FormState, formData: FormData): Promise<FormState> {
-  const supabase = await requireSignedIn()
+type TripFields = {
+  arrival: string
+  departure: string
+  travelers: Travelers
+  stays: Stay[]
+}
+
+// A kept 숙소 comes back from the edit form as JSON in a hidden field.
+function readHotel(raw: string): Hotel | null {
+  try {
+    const h = JSON.parse(raw)
+    if (typeof h?.name === 'string' && Number.isFinite(h.lat) && Number.isFinite(h.lng)) {
+      return { name: h.name, lat: h.lat, lng: h.lng }
+    }
+  } catch {}
+  return null
+}
+
+// Reads and validates the fields shared by the create and edit forms.
+async function parseTripForm(formData: FormData): Promise<{ error: string } | { fields: TripFields }> {
   const arrival = String(formData.get('arrival') ?? '')
   const departure = String(formData.get('departure') ?? '')
   if (!LOCAL_DATETIME.test(arrival) || !LOCAL_DATETIME.test(departure)) {
@@ -66,10 +84,12 @@ export async function createTrip(_prev: FormState, formData: FormData): Promise<
   })).filter((t) => t.count > 0)
   if (travelers.length === 0) return { error: '인원을 한 명 이상 넣어 주세요.' }
 
-  // Each 숙소 기간 arrives as one row of stayLink / stayCheckIn / stayCheckOut.
+  // Each 숙소 기간 arrives as one row of stayLink / stayHotel / stayCheckIn / stayCheckOut.
+  // A blank link keeps the hotel in stayHotel (edit form only).
   // A same-day round trip has no night to sleep; the form hides the 숙소 rows then.
   const sameDay = arrival.slice(0, 10) === departure.slice(0, 10)
   const links = sameDay ? [] : formData.getAll('stayLink').map(String)
+  const kept = formData.getAll('stayHotel').map(String)
   const checkIns = formData.getAll('stayCheckIn').map(String)
   const checkOuts = formData.getAll('stayCheckOut').map(String)
   if (links.length > MAX_STAYS) return { error: `숙소는 ${MAX_STAYS}곳까지 넣을 수 있습니다.` }
@@ -80,7 +100,9 @@ export async function createTrip(_prev: FormState, formData: FormData): Promise<
   const stayError = checkStays(arrival.slice(0, 10), departure.slice(0, 10), dates)
   if (stayError) return { error: stayError }
 
-  const hotels = await Promise.all(links.map((link) => resolveGoogleMapsLink(link)))
+  const hotels = await Promise.all(
+    links.map((link, i) => (link.trim() === '' ? readHotel(kept[i] ?? '') : resolveGoogleMapsLink(link)))
+  )
   const unreadable = hotels.findIndex((h) => !h)
   if (unreadable >= 0) {
     return { error: `${unreadable + 1}번째 숙소: ${LINK_ERROR}. 구글맵에서 숙소의 공유 링크를 복사해 넣어 주세요.` }
@@ -88,6 +110,15 @@ export async function createTrip(_prev: FormState, formData: FormData): Promise<
   const stays: Stay[] = dates
     .map((d, i) => ({ hotel: hotels[i]!, ...d }))
     .sort((a, b) => a.checkIn.localeCompare(b.checkIn))
+
+  return { fields: { arrival, departure, travelers, stays } }
+}
+
+export async function createTrip(_prev: FormState, formData: FormData): Promise<FormState> {
+  const supabase = await requireSignedIn()
+  const parsed = await parseTripForm(formData)
+  if ('error' in parsed) return parsed
+  const { arrival, departure, travelers, stays } = parsed.fields
 
   const input = { arrival, departure, stays, places: [], meals: {} }
   const { data, error } = await supabase
@@ -102,7 +133,40 @@ export async function createTrip(_prev: FormState, formData: FormData): Promise<
     .select('id')
     .single()
   if (error || !data) return { error: '여행을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' }
+  revalidatePath('/trips')
   redirect(`/trips/${data.id}`)
+}
+
+// Changing dates, 숙소 or people re-plans the days. The chosen places stay;
+// meals outside the new dates and on-site delays are dropped.
+export async function updateTrip(id: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const { supabase, trip } = await loadTrip(id)
+  const parsed = await parseTripForm(formData)
+  if ('error' in parsed) return parsed
+  const { arrival, departure, travelers, stays } = parsed.fields
+
+  const firstDay = arrival.slice(0, 10)
+  const lastDay = departure.slice(0, 10)
+  const meals = Object.fromEntries(Object.entries(trip.meals).filter(([date]) => date >= firstDay && date <= lastDay))
+  const plan = planTrip({ arrival, departure, stays, places: trip.places, meals })
+
+  const { data, error } = await supabase
+    .from('trips')
+    .update({ arrival_at: arrival, departure_at: departure, stays, travelers, meals, plan, delays: {} })
+    .eq('id', id)
+    .select('id')
+  if (error || !data?.length) return { error: '여행을 수정하지 못했습니다. 잠시 후 다시 시도해 주세요.' }
+  revalidatePath('/trips')
+  revalidatePath(`/trips/${id}`)
+  redirect(`/trips/${id}`)
+}
+
+export async function deleteTrip(id: string) {
+  const supabase = await requireSignedIn()
+  const { data, error } = await supabase.from('trips').delete().eq('id', id).select('id')
+  if (error || !data?.length) throw new Error(error?.message ?? 'Trip could not be deleted')
+  revalidatePath('/trips')
+  redirect('/trips')
 }
 
 export async function addSight(tripId: string, placeId: string) {

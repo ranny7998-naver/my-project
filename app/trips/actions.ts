@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
-import { dropPlaces, planTrip } from '@/lib/itinerary/schedule'
+import { dropPlaces, movePlace, planTrip } from '@/lib/itinerary/schedule'
 import { resolveGoogleMapsLink } from '@/lib/itinerary/resolve-link'
 import { checkStays } from '@/lib/itinerary/stays'
 import { checkTripLength } from '@/lib/itinerary/trip-length'
@@ -283,6 +283,16 @@ export async function dropOverCutoff(tripId: string, date: string, formData: For
     plan: dropPlaces(trip.plan, date, placeIds),
     delays: { ...trip.delays, [date]: day },
   })
+}
+
+// Moves a place one step within its day. Delays stay with the place, and the
+// meals and 숙소 stops are re-slotted by the clock when the timetable is built.
+export async function movePlaceInDay(tripId: string, date: string, placeId: string, step: -1 | 1) {
+  if (step !== -1 && step !== 1) return
+  const { trip } = await loadTrip(tripId)
+  const plan = movePlace(trip.plan, date, placeId, step)
+  if (plan === trip.plan) return
+  await saveTrip(trip.id, { plan })
 }
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/

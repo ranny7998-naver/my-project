@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildTimetable, dropPlaces, planTrip, travelMinutes } from '@/lib/itinerary/schedule'
-import type { PlaceKind, Stay, TimetableItem, TripInput, TripPlace } from '@/lib/itinerary/types'
+import { buildTimetable, dropPlaces, movePlace, planTrip, travelMinutes } from '@/lib/itinerary/schedule'
+import type { PlaceKind, Plan, Stay, TimetableItem, TripInput, TripPlace } from '@/lib/itinerary/types'
 
 const namba = { name: '난바 호텔', lat: 34.6665, lng: 135.5013 }
 const kyotoHotel = { name: '교토 호텔', lat: 35.0037, lng: 135.7588 }
@@ -391,5 +391,39 @@ describe('숙소 들르기', () => {
     const t = trip([], { hotelVisits: [visit] })
     const items = buildTimetable(t, planTrip(t))[1].items
     expect(items.map((i) => i.type)).toEqual(['hotel'])
+  })
+})
+
+describe('장소 순서 바꾸기', () => {
+  const plan = { days: [{ date: '2027-01-11', placeIds: ['a', 'b', 'c'] }, { date: '2027-01-12', placeIds: ['d'] }], unplaced: ['e'] }
+
+  it('한 칸 위로 올리면 앞 장소와 자리가 바뀐다', () => {
+    expect(movePlace(plan, '2027-01-11', 'b', -1).days[0].placeIds).toEqual(['b', 'a', 'c'])
+  })
+
+  it('한 칸 아래로 내리면 뒤 장소와 자리가 바뀐다', () => {
+    expect(movePlace(plan, '2027-01-11', 'b', 1).days[0].placeIds).toEqual(['a', 'c', 'b'])
+  })
+
+  it('다른 날짜와 넣지 못한 장소는 그대로 둔다', () => {
+    const next = movePlace(plan, '2027-01-11', 'b', 1)
+    expect(next.days[1]).toBe(plan.days[1])
+    expect(next.unplaced).toEqual(['e'])
+  })
+
+  it('첫 장소를 위로, 마지막 장소를 아래로 옮기거나 없는 장소를 옮기면 바뀌지 않는다', () => {
+    expect(movePlace(plan, '2027-01-11', 'a', -1)).toBe(plan)
+    expect(movePlace(plan, '2027-01-11', 'c', 1)).toBe(plan)
+    expect(movePlace(plan, '2027-01-11', 'x', 1)).toBe(plan)
+    expect(movePlace(plan, '2027-02-01', 'a', 1)).toBe(plan)
+  })
+
+  it('순서를 바꾸면 시간표의 방문 순서도 따라 바뀐다', () => {
+    const t = trip([dotonbori, osakaCastle], { arrival: '2027-01-11T09:00', departure: '2027-01-12T20:00' })
+    const before: Plan = { days: [{ date: '2027-01-11', placeIds: [dotonbori.id, osakaCastle.id] }, { date: '2027-01-12', placeIds: [] }], unplaced: [] }
+    const after = movePlace(before, '2027-01-11', osakaCastle.id, -1)
+    const keys = (p: Plan) => placeItems(buildTimetable(t, p)[0].items).map((i) => i.key)
+    expect(keys(before)).toEqual([dotonbori.id, osakaCastle.id])
+    expect(keys(after)).toEqual([osakaCastle.id, dotonbori.id])
   })
 })

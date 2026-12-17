@@ -1,4 +1,6 @@
-import { addDelay, chooseMeal, dropOverCutoff } from '@/app/trips/actions'
+import { ChevronDown, ChevronUp } from 'lucide-react'
+
+import { addDelay, chooseMeal, dropOverCutoff, movePlaceInDay } from '@/app/trips/actions'
 import { DayMap, type MapStop } from '@/components/trips/day-map'
 import { CHECK_BEFORE_VISIT, DAY_KIND_LABELS, KIND_LABELS, OSM_ATTRIBUTION } from '@/components/trips/labels'
 import { SubmitButton } from '@/components/trips/submit-button'
@@ -81,10 +83,54 @@ function MealPicker({ tripId, date, item }: { tripId: string; date: string; item
   )
 }
 
+function MoveButtons({
+  tripId,
+  date,
+  item,
+  canUp,
+  canDown,
+}: {
+  tripId: string
+  date: string
+  item: Extract<TimetableItem, { type: 'place' }>
+  canUp: boolean
+  canDown: boolean
+}) {
+  const name = item.place.name
+  return (
+    <div className="flex shrink-0 gap-1">
+      <form action={movePlaceInDay.bind(null, tripId, date, item.key, -1)}>
+        <SubmitButton size="icon-sm" variant="outline" disabled={!canUp} aria-label={`${name} 한 칸 앞으로`}>
+          <ChevronUp />
+        </SubmitButton>
+      </form>
+      <form action={movePlaceInDay.bind(null, tripId, date, item.key, 1)}>
+        <SubmitButton size="icon-sm" variant="outline" disabled={!canDown} aria-label={`${name} 한 칸 뒤로`}>
+          <ChevronDown />
+        </SubmitButton>
+      </form>
+    </div>
+  )
+}
+
 const stopOf = (item: TimetableItem) =>
   item.type === 'place' ? item.place : item.type === 'hotel' ? item.hotel : item.restaurant
 
-function ItemRow({ trip, day, item, from }: { trip: TripRecord; day: Day; item: TimetableItem; from: LatLng }) {
+function ItemRow({
+  trip,
+  day,
+  item,
+  from,
+  canMoveUp,
+  canMoveDown,
+}: {
+  trip: TripRecord
+  day: Day
+  item: TimetableItem
+  from: LatLng
+  canMoveUp: boolean
+  canMoveDown: boolean
+}) {
   const isPlace = item.type === 'place'
   const target = stopOf(item)
   const title =
@@ -117,9 +163,12 @@ function ItemRow({ trip, day, item, from }: { trip: TripRecord; day: Day; item: 
             {item.overCutoff && <Badge variant="destructive">{overLabel(day)}</Badge>}
           </div>
         </div>
+        {item.type === 'place' && (
+          <MoveButtons tripId={trip.id} date={day.date} item={item} canUp={canMoveUp} canDown={canMoveDown} />
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2 sm:pl-27">
-        {target && <DirectionsLink from={from} to={target} name={target.name} />}
+        {target &&<DirectionsLink from={from} to={target} name={target.name} />}
         <DelayForm tripId={trip.id} date={day.date} item={item} />
       </div>
       {item.type === 'meal' && (
@@ -223,8 +272,18 @@ export function DayTimetable({ trip, day }: { trip: TripRecord; day: Day }) {
     { from: [], stops: [{ lat: day.from.lat, lng: day.from.lng, label: endpointLabel(day.from), name: day.from.name, tone: 'hotel' }], order: 0 }
   )
   const lastStop = route.stops.at(-1)!
+  // Only places can be reordered; meals and 숙소 stops are slotted by the clock.
+  const placeKeys = day.items.filter((i) => i.type === 'place').map((i) => i.key)
   const rows = day.items.map((item, i) => (
-    <ItemRow key={item.key} trip={trip} day={day} item={item} from={route.from[i]} />
+    <ItemRow
+      key={item.key}
+      trip={trip}
+      day={day}
+      item={item}
+      from={route.from[i]}
+      canMoveUp={placeKeys.indexOf(item.key) > 0}
+      canMoveDown={placeKeys.indexOf(item.key) >= 0 && placeKeys.indexOf(item.key) < placeKeys.length - 1}
+    />
   ))
   // A day that stays at one hotel with nothing planned has no route to show.
   const idle = rows.length === 0 && sameSpot(day.from, day.to)

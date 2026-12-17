@@ -347,6 +347,18 @@ export function buildTimetable(trip: TripInput, plan: Plan, delays: Delays = {})
   })
 }
 
+// Moves one place a step earlier (-1) or later (+1) within its day. Anything
+// that cannot move (unknown day or place, already first or last) returns the plan as is.
+export function movePlace(plan: Plan, date: LocalDate, placeId: string, step: -1 | 1): Plan {
+  const day = plan.days.find((d) => d.date === date)
+  const from = day?.placeIds.indexOf(placeId) ?? -1
+  const to = from + step
+  if (!day || from < 0 || to < 0 || to >= day.placeIds.length) return plan
+  const placeIds = [...day.placeIds]
+  ;[placeIds[from], placeIds[to]] = [placeIds[to], placeIds[from]]
+  return { ...plan, days: plan.days.map((d) => (d === day ? { ...d, placeIds } : d)) }
+}
+
 export function dropPlaces(plan: Plan, date: LocalDate, placeIds: string[]): Plan {
   const drop = new Set(placeIds)
   return {

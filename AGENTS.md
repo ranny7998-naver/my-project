@@ -25,3 +25,17 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - 실행 중인 앱의 런타임 검증은 `next-dev-loop` 스킬(`/_next/mcp` + `agent-browser`)로 한다. 브라우저 확인을 요구하는 다른 스킬(`implement`, `build-prototype` 등)도 같은 도구를 쓴다.
 - `agent-browser`를 세션에서 처음 쓰기 전에 `agent-browser skills get core`를 실행해 설치된 버전의 사용법을 읽고 따른다.
 - Playwright(`e2e/*.spec.ts`, `bun run test:e2e`)는 반복 실행할 E2E 테스트 코드 전용이다. 런타임 검증을 Playwright 스크립트로 대신하지 않는다.
+
+# OpenTripMap
+
+<!-- stack-context:opentripmap:start -->
+- 관광지·식당 데이터에 OpenTripMap API(`https://api.opentripmap.com/0.1`)를 쓴다. 관련 작업을 시작할 때 공식 명세 `https://dev.opentripmap.org/openapi.en.json`과 문서 `https://dev.opentripmap.org/docs`를 그때그때 받아 읽고, 코드가 호출하는 버전(`0.1`)과 맞는지 확인한다.
+- 공식 개발자 사이트는 `dev.opentripmap.org`다. `opentripmap.io`는 2026-12 확인 시 관련 없는 광고 사이트로 넘어갔으므로 출처로 쓰지 않는다.
+- 데이터는 OpenStreetMap 기반 ODbL이므로 화면에 출처 표기를 둔다.
+<!-- stack-context:opentripmap:end -->
+
+# OpenStreetMap 지도 타일
+
+<!-- stack-context:osm-tiles:start -->
+- 지도 화면에 OpenStreetMap 표준 타일을 쓴다. 지도 관련 작업을 시작할 때 타일 사용 정책 `https://operations.osmfoundation.org/policies/tiles/`을 그때그때 받아 읽고 현재 요구 사항(출처 표기, 식별 가능한 요청, 대량 사용 금지 등)을 지킨다.
+<!-- stack-context:osm-tiles:end -->

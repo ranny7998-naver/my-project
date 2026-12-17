@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation'
 import { dropPlaces, planTrip } from '@/lib/itinerary/schedule'
 import { resolveGoogleMapsLink } from '@/lib/itinerary/resolve-link'
 import { checkStays } from '@/lib/itinerary/stays'
+import { checkTripLength } from '@/lib/itinerary/trip-length'
 import type { MealSlot, Stay, TripPlace } from '@/lib/itinerary/types'
 import { findRestaurant, findSight } from '@/lib/places/lookup'
 import { createClient } from '@/lib/supabase/server'
@@ -56,6 +57,8 @@ export async function createTrip(_prev: FormState, formData: FormData): Promise<
     return { error: '도착 일시와 출발 일시를 모두 넣어 주세요.' }
   }
   if (departure <= arrival) return { error: '귀국편 출발 일시는 도착 일시보다 뒤여야 합니다.' }
+  const lengthError = checkTripLength(arrival.slice(0, 10), departure.slice(0, 10))
+  if (lengthError) return { error: lengthError }
 
   const travelers = AGE_GROUPS.map(({ value }) => ({
     ageGroup: value,

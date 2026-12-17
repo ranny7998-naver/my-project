@@ -1,6 +1,9 @@
-import { addDelay, chooseMeal, dropOverCutoff } from '@/app/trips/actions'
+import { ChevronDown, ChevronUp } from 'lucide-react'
+
+import { addDelay, chooseMeal, dropOverCutoff, movePlaceInDay, movePlaceToDate } from '@/app/trips/actions'
 import { DayMap, type MapStop } from '@/components/trips/day-map'
 import { CHECK_BEFORE_VISIT, DAY_KIND_LABELS, KIND_LABELS, OSM_ATTRIBUTION } from '@/components/trips/labels'
+import { DragHandle, SortableRows, type TimetableRow } from '@/components/trips/sortable-rows'
 import { SubmitButton } from '@/components/trips/submit-button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -10,7 +13,7 @@ import { Input } from '@/components/ui/input'
 import { directionsUrl } from '@/lib/itinerary/google-maps'
 import type { DayTimetable as Day, Endpoint, LatLng, TimetableItem } from '@/lib/itinerary/types'
 import { restaurantsNear } from '@/lib/places/recommend'
-import type { TripRecord } from '@/lib/trips/record'
+import { formatDateKo, type TripRecord } from '@/lib/trips/record'
 
 const MEAL_LABELS = { lunch: '점심', dinner: '저녁' } as const
 
@@ -81,26 +84,110 @@ function MealPicker({ tripId, date, item }: { tripId: string; date: string; item
   )
 }
 
+function MoveButtons({
+  tripId,
+  date,
+  item,
+  canUp,
+  canDown,
+}: {
+  tripId: string
+  date: string
+  item: Extract<TimetableItem, { type: 'place' }>
+  canUp: boolean
+  canDown: boolean
+}) {
+  const name = item.place.name
+  return (
+    <div className="flex shrink-0 gap-1">
+      <DragHandle name={name} />
+      <form action={movePlaceInDay.bind(null, tripId, date, item.key, -1)}>
+        <SubmitButton size="icon-sm" variant="outline" disabled={!canUp} aria-label={`${name} 한 칸 앞으로`}>
+          <ChevronUp />
+        </SubmitButton>
+      </form>
+      <form action={movePlaceInDay.bind(null, tripId, date, item.key, 1)}>
+        <SubmitButton size="icon-sm" variant="outline" disabled={!canDown} aria-label={`${name} 한 칸 뒤로`}>
+          <ChevronDown />
+        </SubmitButton>
+      </form>
+    </div>
+  )
+}
+
+// Moves a place to the end of another day.
+function MoveToDay({
+  tripId,
+  date,
+  dates,
+  item,
+}: {
+  tripId: string
+  date: string
+  dates: string[]
+  item: Extract<TimetableItem, { type: 'place' }>
+}) {
+  const others = dates.filter((d) => d !== date)
+  if (others.length === 0) return null
+  const id = `move-${date}-${item.key}`
+  return (
+    <form action={movePlaceToDate.bind(null, tripId, item.key)} className="flex items-center gap-2">
+      <label htmlFor={id} className="text-sm whitespace-nowrap text-muted-foreground">
+        다른 날로
+      </label>
+      <select
+        id={id}
+        name="toDate"
+        defaultValue={others[0]}
+        className="h-8 rounded-2xl border border-transparent bg-input/50 px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+      >
+        {others.map((d) => (
+          <option key={d} value={d}>
+            {formatDateKo(d)}
+          </option>
+        ))}
+      </select>
+      <SubmitButton size="sm" variant="outline" pendingLabel="...">
+        옮기기
+      </SubmitButton>
+    </form>
+  )
+}
+
 const stopOf = (item: TimetableItem) =>
   item.type === 'place' ? item.place : item.type === 'hotel' ? item.hotel : item.restaurant
 
-function ItemRow({ trip, day, item, from }: { trip: TripRecord; day: Day; item: TimetableItem; from: LatLng }) {
+const titleOf = (item: TimetableItem) =>
+  item.type === 'place'
+    ? item.place.name
+    : item.type === 'hotel'
+      ? `숙소 · ${item.hotel.name}`
+      : `${MEAL_LABELS[item.meal]}${item.restaurant ? ` · ${item.restaurant.name}` : ''}`
+
+// The inside of one timetable row; the row's <li> belongs to SortableRows.
+function ItemRow({
+  trip,
+  day,
+  item,
+  from,
+  canMoveUp,
+  canMoveDown,
+}: {
+  trip: TripRecord
+  day: Day
+  item: TimetableItem
+  from: LatLng
+  canMoveUp: boolean
+  canMoveDown: boolean
+}) {
   const isPlace = item.type === 'place'
   const target = stopOf(item)
-  const title =
-    item.type === 'place'
-      ? item.place.name
-      : item.type === 'hotel'
-        ? `숙소 · ${item.hotel.name}`
-        : `${MEAL_LABELS[item.meal]}${item.restaurant ? ` · ${item.restaurant.name}` : ''}`
+  const title = titleOf(item)
   const hoursUnknown = item.type !== 'hotel' && target && 'hoursKnown' in target ? !target.hoursKnown : false
+  const dates = trip.plan.days.map((d) => d.date)
 
   return (
-    <li
-      className="flex flex-col gap-3 py-4 data-[over=true]:opacity-60"
-      data-over={item.overCutoff || undefined}
-      aria-label={`${item.arriveAt} ${title}`}
-    >
+    <>
       <div className="flex items-start gap-3">
         <span className="w-24 shrink-0 font-mono text-sm tabular-nums">
           {item.arriveAt}–{item.leaveAt}
@@ -117,17 +204,21 @@ function ItemRow({ trip, day, item, from }: { trip: TripRecord; day: Day; item: 
             {item.overCutoff && <Badge variant="destructive">{overLabel(day)}</Badge>}
           </div>
         </div>
+        {item.type === 'place' && (
+          <MoveButtons tripId={trip.id} date={day.date} item={item} canUp={canMoveUp} canDown={canMoveDown} />
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2 sm:pl-27">
         {target && <DirectionsLink from={from} to={target} name={target.name} />}
         <DelayForm tripId={trip.id} date={day.date} item={item} />
+        {item.type === 'place' && <MoveToDay tripId={trip.id} date={day.date} dates={dates} item={item} />}
       </div>
       {item.type === 'meal' && (
         <div className="sm:pl-27">
           <MealPicker tripId={trip.id} date={day.date} item={item} />
         </div>
       )}
-    </li>
+    </>
   )
 }
 
@@ -223,9 +314,24 @@ export function DayTimetable({ trip, day }: { trip: TripRecord; day: Day }) {
     { from: [], stops: [{ lat: day.from.lat, lng: day.from.lng, label: endpointLabel(day.from), name: day.from.name, tone: 'hotel' }], order: 0 }
   )
   const lastStop = route.stops.at(-1)!
-  const rows = day.items.map((item, i) => (
-    <ItemRow key={item.key} trip={trip} day={day} item={item} from={route.from[i]} />
-  ))
+  // Only places can be reordered; meals and 숙소 stops are slotted by the clock.
+  const placeKeys = day.items.filter((i) => i.type === 'place').map((i) => i.key)
+  const rows: TimetableRow[] = day.items.map((item, i) => ({
+    key: item.key,
+    label: `${item.arriveAt} ${titleOf(item)}`,
+    over: item.overCutoff,
+    sortable: item.type === 'place',
+    content: (
+      <ItemRow
+        trip={trip}
+        day={day}
+        item={item}
+        from={route.from[i]}
+        canMoveUp={placeKeys.indexOf(item.key) > 0}
+        canMoveDown={placeKeys.indexOf(item.key) >= 0 && placeKeys.indexOf(item.key) < placeKeys.length - 1}
+      />
+    ),
+  }))
   // A day that stays at one hotel with nothing planned has no route to show.
   const idle = rows.length === 0 && sameSpot(day.from, day.to)
   const path = [...route.stops, { lat: day.to.lat, lng: day.to.lng }]
@@ -253,17 +359,21 @@ export function DayTimetable({ trip, day }: { trip: TripRecord; day: Day }) {
             </EmptyHeader>
           </Empty>
         ) : (
-          <ol className="flex flex-col divide-y">
-            <EndpointRow time={day.departAt} title={`${day.from.name} 출발`} />
-            {rows}
-            <EndpointRow
-              time={day.arriveAt}
-              title={`${day.to.name} 도착`}
-              detail={day.arriveTravelMinutes > 0 ? `이동 약 ${day.arriveTravelMinutes}분` : undefined}
-              late={day.kind === 'departure' && day.arriveAt > day.cutoff ? overLabel(day) : undefined}
-              directions={{ from: lastStop, to: day.to }}
-            />
-          </ol>
+          <SortableRows
+            tripId={trip.id}
+            date={day.date}
+            rows={rows}
+            start={<EndpointRow time={day.departAt} title={`${day.from.name} 출발`} />}
+            end={
+              <EndpointRow
+                time={day.arriveAt}
+                title={`${day.to.name} 도착`}
+                detail={day.arriveTravelMinutes > 0 ? `이동 약 ${day.arriveTravelMinutes}분` : undefined}
+                late={day.kind === 'departure' && day.arriveAt > day.cutoff ? overLabel(day) : undefined}
+                directions={{ from: lastStop, to: day.to }}
+              />
+            }
+          />
         )}
       </div>
       <DayMap stops={stops} path={path} />

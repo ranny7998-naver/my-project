@@ -347,6 +347,44 @@ export function buildTimetable(trip: TripInput, plan: Plan, delays: Delays = {})
   })
 }
 
+// Moves one place a step earlier (-1) or later (+1) within its day. Anything
+// that cannot move (unknown day or place, already first or last) returns the plan as is.
+export function movePlace(plan: Plan, date: LocalDate, placeId: string, step: -1 | 1): Plan {
+  const day = plan.days.find((d) => d.date === date)
+  const from = day?.placeIds.indexOf(placeId) ?? -1
+  const to = from + step
+  if (!day || from < 0 || to < 0 || to >= day.placeIds.length) return plan
+  const placeIds = [...day.placeIds]
+  ;[placeIds[from], placeIds[to]] = [placeIds[to], placeIds[from]]
+  return { ...plan, days: plan.days.map((d) => (d === day ? { ...d, placeIds } : d)) }
+}
+
+// Sets a day's visiting order at once (drag and drop). The new order must hold
+// exactly the places already on that day; otherwise the plan is returned as is.
+export function reorderDay(plan: Plan, date: LocalDate, placeIds: string[]): Plan {
+  const day = plan.days.find((d) => d.date === date)
+  if (!day || placeIds.length !== day.placeIds.length) return plan
+  const current = new Set(day.placeIds)
+  if (new Set(placeIds).size !== placeIds.length || placeIds.some((id) => !current.has(id))) return plan
+  if (placeIds.every((id, i) => id === day.placeIds[i])) return plan
+  return { ...plan, days: plan.days.map((d) => (d === day ? { ...d, placeIds } : d)) }
+}
+
+// Moves a place to the end of another day. A place waiting in 넣지 못한 장소 can
+// be moved onto a day too. Unknown places or days, or the day it is already on, change nothing.
+export function movePlaceToDay(plan: Plan, placeId: string, toDate: LocalDate): Plan {
+  const target = plan.days.find((d) => d.date === toDate)
+  const source = plan.days.find((d) => d.placeIds.includes(placeId))
+  const waiting = plan.unplaced.includes(placeId)
+  if (!target || target === source || (!source && !waiting)) return plan
+  return {
+    days: plan.days.map((d) =>
+      d === target ? { ...d, placeIds: [...d.placeIds, placeId] } : d === source ? { ...d, placeIds: d.placeIds.filter((id) => id !== placeId) } : d
+    ),
+    unplaced: plan.unplaced.filter((id) => id !== placeId),
+  }
+}
+
 export function dropPlaces(plan: Plan, date: LocalDate, placeIds: string[]): Plan {
   const drop = new Set(placeIds)
   return {

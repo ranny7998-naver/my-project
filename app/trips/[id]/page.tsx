@@ -51,9 +51,9 @@ export default async function TripPage({ params }: PageProps<'/trips/[id]'>) {
           날짜별 시간표
         </h2>
         <Tabs defaultValue={days[0]?.date}>
-          <TabsList className="h-auto max-w-full flex-wrap justify-start">
+          <TabsList className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto">
             {days.map((d) => (
-              <TabsTrigger key={d.date} value={d.date}>
+              <TabsTrigger key={d.date} value={d.date} className="h-7 flex-none px-3">
                 {formatDateKo(d.date)} {DAY_KIND_LABELS[d.kind]}
               </TabsTrigger>
             ))}

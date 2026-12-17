@@ -26,9 +26,9 @@ export function PlacePicker({ trip }: { trip: TripRecord }) {
 
   return (
     <Tabs defaultValue={ranges[0].value}>
-      <TabsList className="h-auto max-w-full flex-wrap justify-start">
+      <TabsList className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto">
         {ranges.map((a) => (
-          <TabsTrigger key={a.value} value={a.value}>
+          <TabsTrigger key={a.value} value={a.value} className="h-7 flex-none px-3">
             {a.label}
           </TabsTrigger>
         ))}

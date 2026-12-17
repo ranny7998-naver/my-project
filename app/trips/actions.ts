@@ -67,7 +67,9 @@ export async function createTrip(_prev: FormState, formData: FormData): Promise<
   if (travelers.length === 0) return { error: '인원을 한 명 이상 넣어 주세요.' }
 
   // Each 숙소 기간 arrives as one row of stayLink / stayCheckIn / stayCheckOut.
-  const links = formData.getAll('stayLink').map(String)
+  // A same-day round trip has no night to sleep; the form hides the 숙소 rows then.
+  const sameDay = arrival.slice(0, 10) === departure.slice(0, 10)
+  const links = sameDay ? [] : formData.getAll('stayLink').map(String)
   const checkIns = formData.getAll('stayCheckIn').map(String)
   const checkOuts = formData.getAll('stayCheckOut').map(String)
   if (links.length > MAX_STAYS) return { error: `숙소는 ${MAX_STAYS}곳까지 넣을 수 있습니다.` }

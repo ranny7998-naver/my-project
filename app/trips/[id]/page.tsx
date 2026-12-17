@@ -34,6 +34,7 @@ export default async function TripPage({ params }: PageProps<'/trips/[id]'>) {
         <p className="text-sm text-muted-foreground">
           {formatDateTimeKo(trip.arrival)} 도착 · {formatDateTimeKo(trip.departure)} 출발 · {describeTravelers(trip.travelers)}
         </p>
+        {trip.stays.length > 0 && (
         <ul aria-label="숙소" className="flex flex-col gap-1 text-sm">
           {trip.stays.map((stay) => (
             <li key={stay.checkIn}>
@@ -44,6 +45,7 @@ export default async function TripPage({ params }: PageProps<'/trips/[id]'>) {
             </li>
           ))}
         </ul>
+        )}
       </header>
 
       <section aria-labelledby="timetable" className="flex flex-col gap-4">

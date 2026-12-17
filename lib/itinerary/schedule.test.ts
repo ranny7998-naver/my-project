@@ -309,3 +309,50 @@ describe('방문 전 확인 필요', () => {
     expect(item.type === 'place' && item.place.hoursKnown).toBe(false)
   })
 })
+
+describe('테마파크가 있는 날', () => {
+  const themePark = place('usj', 34.6654, 135.4323, 'theme_park')
+
+  it('테마파크는 파크 안에서 먹는다고 보고 점심 자리를 만들지 않는다', () => {
+    const input = trip([themePark])
+    const days = buildTimetable(input, { days: [{ date: '2027-01-11', placeIds: ['usj'] }], unplaced: [] })
+    const day = days.find((d) => d.date === '2027-01-11')!
+    expect(day.items.filter((i) => i.type === 'meal' && i.meal === 'lunch')).toHaveLength(0)
+  })
+
+  it('테마파크가 없는 날의 점심 자리는 그대로 들어간다', () => {
+    const input = trip([osakaCastle, dotonbori, kaiyukan])
+    const days = buildTimetable(input, planTrip(input))
+    const lunches = days.flatMap((d) => d.items.filter((i) => i.type === 'meal' && i.meal === 'lunch'))
+    expect(lunches.length).toBeGreaterThan(0)
+  })
+})
+
+describe('당일 귀국 여행', () => {
+  const sameDay = (places: TripPlace[] = []) =>
+    trip(places, { arrival: '2027-01-10T08:00', departure: '2027-01-10T21:00', stays: [] })
+
+  it('하루짜리 시간표가 공항에서 출발해 공항으로 끝나고 기상 시각이 없다', () => {
+    const input = sameDay([osakaCastle])
+    const days = buildTimetable(input, planTrip(input))
+    expect(days).toHaveLength(1)
+    expect(days[0].from).toMatchObject({ kind: 'airport' })
+    expect(days[0].to).toMatchObject({ kind: 'airport' })
+    expect(days[0].wakeAt).toBeUndefined()
+    expect(days[0].departAt).toBe('09:00')
+  })
+
+  it('고른 장소가 하루 안에 들어간다', () => {
+    const input = sameDay([osakaCastle])
+    const days = buildTimetable(input, planTrip(input))
+    expect(placeItems(days[0].items)).toHaveLength(1)
+    expect(placeItems(days[0].items)[0].overCutoff).toBe(false)
+  })
+
+  it('장소가 없으면 일정 없이 시작 시각만 남는다', () => {
+    const input = sameDay()
+    const days = buildTimetable(input, planTrip(input))
+    expect(days[0].items).toHaveLength(0)
+    expect(days[0].departAt).toBe('09:00')
+  })
+})

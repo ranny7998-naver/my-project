@@ -155,7 +155,8 @@ function simulateDay(
   let clock = frame.start
   let here: LatLng = frame.from
   let fits = true
-  const done = new Set<MealSlot>()
+  // A theme park day is spent inside the park, lunch included.
+  const done = new Set<MealSlot>(places.some((p) => p.kind === 'theme_park') ? ['lunch'] : [])
   const late = (leave: number, at: LatLng) =>
     (frame.kind === 'departure' ? leave + legMinutes(at, frame.to) : leave) > frame.cutoff
 
@@ -275,15 +276,19 @@ export function buildTimetable(trip: TripInput, plan: Plan, delays: Delays = {})
     const placeIds = plan.days.find((d) => d.date === frame.date)?.placeIds ?? []
     const places = placeIds.map((id) => byId.get(id)).filter((p): p is TripPlace => Boolean(p))
     const day = simulateDay(frame, places, trip.meals[frame.date] ?? {}, delays[frame.date] ?? {})
+    // A same-day round trip has no hotel: it starts at the airport and ends there.
+    const startsAtAirport = isAirport(frame.from)
     const arriveTravelMinutes = legMinutes(day.here, frame.to)
     // With nothing to visit on the departure day, leave the hotel just in time for the airport.
     const departAt =
-      frame.kind === 'departure' && day.items.length === 0 ? frame.cutoff - arriveTravelMinutes : frame.start
+      frame.kind === 'departure' && day.items.length === 0 && !startsAtAirport
+        ? frame.cutoff - arriveTravelMinutes
+        : frame.start
     const end = day.items.length === 0 ? departAt : day.end
     return {
       date: frame.date,
       kind: frame.kind,
-      wakeAt: frame.kind === 'arrival' ? undefined : formatClock(departAt - WAKE_BEFORE_DEPART),
+      wakeAt: frame.kind === 'arrival' || startsAtAirport ? undefined : formatClock(departAt - WAKE_BEFORE_DEPART),
       from: frame.from,
       departAt: formatClock(departAt),
       to: frame.to,

@@ -28,6 +28,9 @@ export function NewTripForm() {
   const [departure, setDeparture] = useState('')
   const [rows, setRows] = useState<StayRow[]>([{ id: 0, link: '', checkIn: '', checkOut: '' }])
 
+  // Arriving and leaving on the same date means no night to sleep, so no 숙소.
+  const sameDay = arrival !== '' && arrival.slice(0, 10) === departure.slice(0, 10)
+
   const update = (id: number, patch: Partial<StayRow>) =>
     setRows((current) => current.map((r) => (r.id === id ? { ...r, ...patch } : r)))
 
@@ -86,6 +89,11 @@ export function NewTripForm() {
                 />
               </Field>
             </div>
+            {sameDay ? (
+              <FieldDescription>
+                도착과 귀국이 같은 날이라 숙소는 넣지 않습니다. 하루 일정은 공항에서 시작해 공항에서 끝납니다.
+              </FieldDescription>
+            ) : (
             <FieldSet>
               <FieldLegend variant="label">숙소</FieldLegend>
               <FieldDescription>
@@ -145,6 +153,7 @@ export function NewTripForm() {
                 숙소 더하기
               </Button>
             </FieldSet>
+            )}
             <FieldSet>
               <FieldLegend variant="label">인원과 나이대</FieldLegend>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">

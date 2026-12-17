@@ -1,12 +1,14 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
+import { updateTrip } from '@/app/trips/actions'
 import { DayTimetable } from '@/components/trips/day-timetable'
 import { DAY_KIND_LABELS } from '@/components/trips/labels'
 import { LinkedPlaceForm } from '@/components/trips/linked-place-form'
 import { PlacePicker } from '@/components/trips/place-picker'
 import { SelectedPlaces } from '@/components/trips/selected-places'
 import { TripActions } from '@/components/trips/trip-actions'
+import { TripForm } from '@/components/trips/trip-form'
 import { buttonVariants } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { buildTimetable } from '@/lib/itinerary/schedule'
@@ -24,6 +26,8 @@ export default async function TripPage({ params }: PageProps<'/trips/[id]'>) {
   if (!trip) notFound()
 
   const days = buildTimetable(toInput(trip), trip.plan, trip.delays)
+  // A saved edit changes these, which remounts the form so it shows the saved values.
+  const formKey = JSON.stringify([trip.arrival, trip.departure, trip.stays, trip.travelers])
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-10 px-4 py-8 sm:px-6">
@@ -36,19 +40,14 @@ export default async function TripPage({ params }: PageProps<'/trips/[id]'>) {
         <p className="text-sm text-muted-foreground">
           {formatDateTimeKo(trip.arrival)} 도착 · {formatDateTimeKo(trip.departure)} 출발 · {describeTravelers(trip.travelers)}
         </p>
-        {trip.stays.length > 0 && (
-        <ul aria-label="숙소" className="flex flex-col gap-1 text-sm">
-          {trip.stays.map((stay) => (
-            <li key={stay.checkIn}>
-              <span className="font-medium">{stay.hotel.name}</span>{' '}
-              <span className="text-muted-foreground">
-                {formatDateKo(stay.checkIn)} 체크인 – {formatDateKo(stay.checkOut)} 체크아웃
-              </span>
-            </li>
-          ))}
-        </ul>
-        )}
       </header>
+
+      <section aria-labelledby="trip-info" className="flex flex-col gap-4">
+        <h2 id="trip-info" className="sr-only">
+          여행 정보
+        </h2>
+        <TripForm key={formKey} action={updateTrip.bind(null, trip.id)} trip={trip} />
+      </section>
 
       <section aria-labelledby="timetable" className="flex flex-col gap-4">
         <h2 id="timetable" className="font-heading text-xl font-semibold">

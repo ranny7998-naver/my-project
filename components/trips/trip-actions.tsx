@@ -1,25 +1,17 @@
 'use client'
 
-import Link from 'next/link'
 import { useState } from 'react'
 
 import { deleteTrip } from '@/app/trips/actions'
 import { SubmitButton } from '@/components/trips/submit-button'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 
-// 수정 and 삭제 for one trip. Deleting asks once more, since it cannot be undone.
+// 여행 하나를 지운다. 되돌릴 수 없으므로 한 번 더 묻는다.
 export function TripActions({ tripId, title }: { tripId: string; title: string }) {
   const [confirming, setConfirming] = useState(false)
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Link
-        href={`/trips/${tripId}/edit`}
-        aria-label={`${title} 수정`}
-        className={buttonVariants({ variant: 'outline', size: 'sm' })}
-      >
-        수정
-      </Link>
       {confirming ? (
         <>
           <span role="alert" className="text-sm text-muted-foreground">
@@ -35,13 +27,7 @@ export function TripActions({ tripId, title }: { tripId: string; title: string }
           </Button>
         </>
       ) : (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          aria-label={`${title} 삭제`}
-          onClick={() => setConfirming(true)}
-        >
+        <Button type="button" size="sm" variant="ghost" aria-label={`${title} 삭제`} onClick={() => setConfirming(true)}>
           삭제
         </Button>
       )}

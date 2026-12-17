@@ -26,13 +26,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - `agent-browser`를 세션에서 처음 쓰기 전에 `agent-browser skills get core`를 실행해 설치된 버전의 사용법을 읽고 따른다.
 - Playwright(`e2e/*.spec.ts`, `bun run test:e2e`)는 반복 실행할 E2E 테스트 코드 전용이다. 런타임 검증을 Playwright 스크립트로 대신하지 않는다.
 
-# OpenTripMap
+# 장소 데이터 (Wikidata, OpenStreetMap)
 
-<!-- stack-context:opentripmap:start -->
-- 관광지·식당 데이터에 OpenTripMap API(`https://api.opentripmap.com/0.1`)를 쓴다. 관련 작업을 시작할 때 공식 명세 `https://dev.opentripmap.org/openapi.en.json`과 문서 `https://dev.opentripmap.org/docs`를 그때그때 받아 읽고, 코드가 호출하는 버전(`0.1`)과 맞는지 확인한다.
-- 공식 개발자 사이트는 `dev.opentripmap.org`다. `opentripmap.io`는 2026-12 확인 시 관련 없는 광고 사이트로 넘어갔으므로 출처로 쓰지 않는다.
-- 데이터는 OpenStreetMap 기반 ODbL이므로 화면에 출처 표기를 둔다.
-<!-- stack-context:opentripmap:end -->
+<!-- stack-context:place-data:start -->
+- 오사카·교토 관광지는 Wikidata Query Service(`https://query.wikidata.org/sparql`)에서, 식당은 Geofabrik 간사이 OpenStreetMap 파일(`https://download.geofabrik.de/asia/japan/kansai.html`)에서 미리 받아 둔다. 관련 작업을 시작할 때 Wikidata Query Service 사용 안내(`https://www.mediawiki.org/wiki/Wikidata_Query_Service/User_Manual`)와 Wikimedia User-Agent 정책(`https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy`), Geofabrik 다운로드 페이지를 그때그때 읽고 현재 요구 사항을 지킨다.
+- OpenStreetMap 데이터는 ODbL이므로 화면에 출처 표기를 둔다. Wikidata는 CC0이다.
+- 출처를 고른 이유와 제외한 대안은 `docs/decisions/place-data-and-maps.md`에 있다.
+<!-- stack-context:place-data:end -->
 
 # OpenStreetMap 지도 타일
 

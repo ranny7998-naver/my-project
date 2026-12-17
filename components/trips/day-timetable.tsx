@@ -112,7 +112,7 @@ function ItemRow({ trip, day, item, from }: { trip: TripRecord; day: Day; item: 
           </p>
           <div className="flex flex-wrap gap-1.5">
             {item.type === 'hotel' && <Badge variant="outline">숙소</Badge>}
-            {isPlace && <Badge variant="outline">{item.place.source === 'google-link' ? '직접 추가' : KIND_LABELS[item.place.kind]}</Badge>}
+            {isPlace && <Badge variant="outline">{item.place.source === 'hotel' ? '숙소' : item.place.source === 'google-link' ? '직접 추가' : KIND_LABELS[item.place.kind]}</Badge>}
             {hoursUnknown && <Badge variant="secondary">{CHECK_BEFORE_VISIT}</Badge>}
             {item.overCutoff && <Badge variant="destructive">{overLabel(day)}</Badge>}
           </div>

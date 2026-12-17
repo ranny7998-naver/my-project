@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { recommendSights, type Area } from '@/lib/places/recommend'
+import { KANSAI_AIRPORT } from '@/lib/itinerary/schedule'
 import type { LatLng } from '@/lib/itinerary/types'
 import type { TripRecord } from '@/lib/trips/record'
 
@@ -13,6 +14,13 @@ type Range = { value: string; label: string; area: Area; hotels: LatLng[]; from:
 // One "{숙소} 주변" range per hotel, then the two city ranges measured from the nearest hotel.
 function rangesOf(trip: TripRecord): Range[] {
   const hotels = trip.stays.map((s) => s.hotel)
+  // A same-day round trip has no hotel, so distances are measured from the airport.
+  if (hotels.length === 0) {
+    return [
+      { value: 'osaka', label: '오사카 주요 명소', area: 'osaka', hotels: [KANSAI_AIRPORT], from: '공항' },
+      { value: 'kyoto', label: '교토 주요 명소', area: 'kyoto', hotels: [KANSAI_AIRPORT], from: '공항' },
+    ]
+  }
   return [
     ...hotels.map((h, i) => ({ value: `stay-${i}`, label: `${h.name} 주변`, area: 'nearby' as const, hotels: [h], from: '숙소' })),
     { value: 'osaka', label: '오사카 주요 명소', area: 'osaka', hotels, from: '가까운 숙소' },

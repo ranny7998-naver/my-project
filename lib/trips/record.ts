@@ -64,6 +64,7 @@ export function toInput(record: TripRecord): TripInput {
 
 // The trip's title: its first hotel, and how many more follow.
 export function describeStays(stays: Stay[]): string {
+  if (stays.length === 0) return '당일 귀국 여행'
   return stays.length > 1 ? `${stays[0].hotel.name} 외 ${stays.length - 1}곳` : stays[0].hotel.name
 }
 

@@ -18,6 +18,10 @@ export function checkStays(
   departureDate: LocalDate,
   stays: Pick<Stay, 'checkIn' | 'checkOut'>[]
 ): string | null {
+  // A same-day round trip has no night to sleep, so it takes no 숙소.
+  if (arrivalDate === departureDate) {
+    return stays.length === 0 ? null : '당일 귀국 여행에는 숙소를 넣지 않습니다.'
+  }
   if (stays.length === 0) return '숙소를 한 곳 이상 넣어 주세요.'
   if (stays.some((s) => s.checkOut <= s.checkIn)) return '체크아웃 날짜는 체크인 날짜보다 뒤여야 합니다.'
   if (stays.some((s) => s.checkIn < arrivalDate || s.checkOut > departureDate)) {

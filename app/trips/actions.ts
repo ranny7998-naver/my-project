@@ -158,7 +158,7 @@ export async function updateTrip(id: string, _prev: FormState, formData: FormDat
   if (error || !data?.length) return { error: '여행을 수정하지 못했습니다. 잠시 후 다시 시도해 주세요.' }
   revalidatePath('/trips')
   revalidatePath(`/trips/${id}`)
-  redirect(`/trips/${id}`)
+  return { ok: true }
 }
 
 export async function deleteTrip(id: string) {
@@ -167,6 +167,16 @@ export async function deleteTrip(id: string) {
   if (error || !data?.length) throw new Error(error?.message ?? 'Trip could not be deleted')
   revalidatePath('/trips')
   redirect('/trips')
+}
+
+// Deletes every trip checked in the list (one `tripId` field per trip).
+export async function deleteTrips(formData: FormData) {
+  const ids = formData.getAll('tripId').map(String).filter(Boolean)
+  if (ids.length === 0) return
+  const supabase = await requireSignedIn()
+  const { data, error } = await supabase.from('trips').delete().in('id', ids).select('id')
+  if (error || !data?.length) throw new Error(error?.message ?? 'Trips could not be deleted')
+  revalidatePath('/trips')
 }
 
 export async function addSight(tripId: string, placeId: string) {

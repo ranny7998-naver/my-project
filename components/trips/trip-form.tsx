@@ -73,10 +73,10 @@ export function TripForm({ action, trip }: Props) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{editing ? '여행 정보 수정' : '새 여행 만들기'}</CardTitle>
+        <CardTitle>{editing ? '여행 정보' : '새 여행 만들기'}</CardTitle>
         <CardDescription>
           {editing
-            ? '고른 장소는 그대로 두고 날짜별 시간표를 다시 짭니다. 현장에서 입력한 지연 시간은 지워집니다.'
+            ? '날짜, 숙소, 인원을 고치고 저장하면 고른 장소는 그대로 두고 날짜별 시간표를 다시 짭니다. 현장에서 입력한 지연 시간은 지워집니다.'
             : '간사이공항 도착·출발 일시와 숙소를 넣으면 날짜별 시간표를 만들어 드립니다.'}
         </CardDescription>
       </CardHeader>
@@ -202,8 +202,13 @@ export function TripForm({ action, trip }: Props) {
               </div>
             </FieldSet>
             <FieldError>{state.error}</FieldError>
+            {state.ok && (
+              <p role="status" className="text-sm text-muted-foreground">
+                저장했습니다.
+              </p>
+            )}
             <SubmitButton pendingLabel={editing ? '저장하는 중...' : '만드는 중...'}>
-              {editing ? '수정 저장' : '여행 만들기'}
+              {editing ? '저장' : '여행 만들기'}
             </SubmitButton>
           </FieldGroup>
         </form>

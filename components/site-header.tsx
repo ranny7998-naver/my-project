@@ -17,6 +17,9 @@ export async function SiteHeader() {
       <nav className="flex items-center gap-2">
         {isSignedIn ? (
           <>
+            <Link href="/trips" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+              내 여행
+            </Link>
             <Link href="/settings" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
               Settings
             </Link>

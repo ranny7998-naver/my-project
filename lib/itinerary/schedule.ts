@@ -1,0 +1,304 @@
+import type {
+  DayKind,
+  DayTimetable,
+  Delays,
+  Endpoint,
+  Hotel,
+  LatLng,
+  LocalDate,
+  MealSlot,
+  PlaceKind,
+  Plan,
+  Stay,
+  TimetableItem,
+  TripInput,
+  TripPlace,
+} from './types'
+
+// Spec assumptions (docs/specs/osaka-kyoto-itinerary/spec.md, "Assumptions").
+const AIRPORT_EXIT = 60
+const AIRPORT_ARRIVE_BEFORE = 120
+const DAY_START = 9 * 60
+const DAY_END = 20 * 60
+const WAKE_BEFORE_DEPART = 90
+const WALK_LIMIT_KM = 1.2
+
+const STAY_DEFAULTS: Record<PlaceKind, number> = {
+  museum: 120,
+  temple: 60,
+  viewpoint: 45,
+  theme_park: 480,
+  park: 60,
+  district: 60,
+  restaurant: 60,
+  other: 60,
+}
+
+const MEALS: Record<MealSlot, { from: number; latestStart: number; minutes: number }> = {
+  lunch: { from: 11 * 60 + 30, latestStart: 14 * 60, minutes: 60 },
+  dinner: { from: 17 * 60 + 30, latestStart: 19 * 60, minutes: 90 },
+}
+
+export const CITY_CENTERS = {
+  osaka: { lat: 34.6937, lng: 135.5023 },
+  kyoto: { lat: 35.0116, lng: 135.7681 },
+} as const
+
+export type City = keyof typeof CITY_CENTERS
+
+const AIRPORT_MINUTES: Record<City, number> = { osaka: 75, kyoto: 105 }
+
+export const KANSAI_AIRPORT: Endpoint = { kind: 'airport', name: '간사이공항', lat: 34.432, lng: 135.2304 }
+
+const isAirport = (p: LatLng) => 'kind' in p && p.kind === 'airport'
+
+// Airport legs use the fixed airport–city times from the spec; the straight-line
+// estimate does not fit a trip that is mostly an airport express.
+export function legMinutes(from: LatLng, to: LatLng): number {
+  if (isAirport(from)) return isAirport(to) ? 0 : AIRPORT_MINUTES[cityOf(to)]
+  if (isAirport(to)) return AIRPORT_MINUTES[cityOf(from)]
+  return travelMinutes(from, to)
+}
+
+export function distanceKm(a: LatLng, b: LatLng): number {
+  const rad = Math.PI / 180
+  const dLat = (b.lat - a.lat) * rad
+  const dLng = (b.lng - a.lng) * rad
+  const h =
+    Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2
+  return 2 * 6371 * Math.asin(Math.sqrt(h))
+}
+
+export function travelMinutes(from: LatLng, to: LatLng): number {
+  const km = distanceKm(from, to)
+  if (km <= WALK_LIMIT_KM) return Math.round((km / 4) * 60)
+  return Math.round((km / 20) * 60) + 10
+}
+
+export function cityOf(point: LatLng): City {
+  return distanceKm(point, CITY_CENTERS.kyoto) < distanceKm(point, CITY_CENTERS.osaka) ? 'kyoto' : 'osaka'
+}
+
+export function stayMinutesOf(place: TripPlace): number {
+  return place.stayMinutes ?? STAY_DEFAULTS[place.kind]
+}
+
+const toMinutes = (hhmm: string) => {
+  const [h, m] = hhmm.split(':').map(Number)
+  return h * 60 + m
+}
+
+export const formatClock = (minutes: number) => {
+  const m = Math.max(0, Math.round(minutes))
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
+
+function addDays(date: LocalDate, n: number): LocalDate {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+
+type DayFrame = {
+  date: LocalDate
+  kind: DayKind
+  from: Endpoint
+  to: Endpoint
+  start: number
+  // Full days: the last item must end by this time (하루 마감).
+  // Departure day: the time to be at the airport.
+  cutoff: number
+}
+
+const hotelEndpoint = (hotel: Hotel): Endpoint => ({ kind: 'hotel', name: hotel.name, lat: hotel.lat, lng: hotel.lng })
+
+// The hotel slept in on the night of `date`. Stays are checked to cover every
+// night before a trip is saved; the nearest stay is a fallback for old data.
+function hotelForNight(stays: Stay[], date: LocalDate): Endpoint {
+  const stay =
+    stays.find((s) => s.checkIn <= date && date < s.checkOut) ??
+    (date < stays[0].checkIn ? stays[0] : stays[stays.length - 1])
+  return hotelEndpoint(stay.hotel)
+}
+
+function dayFrames(trip: TripInput): DayFrame[] {
+  const [arrivalDate, arrivalClock] = trip.arrival.split('T')
+  const [departureDate, departureClock] = trip.departure.split('T')
+  const frames: DayFrame[] = []
+  for (let date = arrivalDate; date <= departureDate; date = addDays(date, 1)) {
+    const isArrival = date === arrivalDate
+    const isDeparture = date === departureDate
+    const from = isArrival ? KANSAI_AIRPORT : hotelForNight(trip.stays, addDays(date, -1))
+    const to = isDeparture ? KANSAI_AIRPORT : hotelForNight(trip.stays, date)
+    const start = isArrival ? Math.max(DAY_START, toMinutes(arrivalClock) + AIRPORT_EXIT) : DAY_START
+    if (isDeparture) {
+      frames.push({ date, kind: 'departure', from, to, start, cutoff: toMinutes(departureClock) - AIRPORT_ARRIVE_BEFORE })
+    } else {
+      frames.push({ date, kind: isArrival ? 'arrival' : 'full', from, to, start, cutoff: DAY_END })
+    }
+  }
+  return frames
+}
+
+type Simulated = { items: TimetableItem[]; fits: boolean; end: number; here: LatLng }
+
+// Walks one day in order from 출발지: travel, stay, and a meal slot once the
+// clock passes its window. An item fits when it ends by 하루 마감; on the
+// departure day, when the airport can still be reached in time from it.
+function simulateDay(
+  frame: DayFrame,
+  places: TripPlace[],
+  meals: Partial<Record<MealSlot, TripPlace>>,
+  delays: Record<string, number>
+): Simulated {
+  const items: TimetableItem[] = []
+  let clock = frame.start
+  let here: LatLng = frame.from
+  let fits = true
+  const done = new Set<MealSlot>()
+  const late = (leave: number, at: LatLng) =>
+    (frame.kind === 'departure' ? leave + legMinutes(at, frame.to) : leave) > frame.cutoff
+
+  const tryMeal = (slot: MealSlot) => {
+    const rule = MEALS[slot]
+    if (done.has(slot) || clock < rule.from || clock > rule.latestStart) return
+    const restaurant = meals[slot]
+    const travel = restaurant ? legMinutes(here, restaurant) : 0
+    const stay = rule.minutes + (delays[slot] ?? 0)
+    const arrive = clock + travel
+    if (late(arrive + stay, restaurant ?? here)) return
+    done.add(slot)
+    items.push({
+      type: 'meal',
+      key: slot,
+      meal: slot,
+      restaurant,
+      near: here,
+      travelMinutes: travel,
+      arriveAt: formatClock(arrive),
+      leaveAt: formatClock(arrive + stay),
+      stayMinutes: stay,
+      overCutoff: false,
+    })
+    clock = arrive + stay
+    if (restaurant) here = restaurant
+  }
+
+  for (const place of places) {
+    tryMeal('lunch')
+    tryMeal('dinner')
+    const travel = legMinutes(here, place)
+    const stay = stayMinutesOf(place) + (delays[place.id] ?? 0)
+    const arrive = clock + travel
+    const leave = arrive + stay
+    const overCutoff = late(leave, place)
+    if (overCutoff) fits = false
+    items.push({
+      type: 'place',
+      key: place.id,
+      place,
+      travelMinutes: travel,
+      arriveAt: formatClock(arrive),
+      leaveAt: formatClock(leave),
+      stayMinutes: stay,
+      overCutoff,
+    })
+    clock = leave
+    here = place
+  }
+  if (places.length > 0) {
+    tryMeal('lunch')
+    tryMeal('dinner')
+  }
+  return { items, fits, end: clock, here }
+}
+
+// Greedy nearest-neighbour packing: from 출발지, take the nearest remaining
+// place that still fits.
+function packDay(frame: DayFrame, pool: TripPlace[]): TripPlace[] {
+  const left = [...pool]
+  const chosen: TripPlace[] = []
+  let here: LatLng = frame.from
+  while (left.length > 0) {
+    const byDistance = [...left].sort((a, b) => distanceKm(here, a) - distanceKm(here, b))
+    const next = byDistance.find((p) => simulateDay(frame, [...chosen, p], {}, {}).fits)
+    if (!next) break
+    chosen.push(next)
+    left.splice(left.indexOf(next), 1)
+    here = next
+  }
+  return chosen
+}
+
+const frameCities = (frame: DayFrame) =>
+  new Set([frame.from, frame.to].filter((p) => p.kind === 'hotel').map(cityOf))
+
+// Places in a city with no hotel go together on full days first, so a day trip
+// there stays on one date. Then each day takes places in the city of its hotels,
+// and whatever is left fills any day that is still empty.
+export function planTrip(trip: TripInput): Plan {
+  const frames = dayFrames(trip)
+  const hotelCities = new Set(trip.stays.map((s) => cityOf(s.hotel)))
+  const assigned = new Map<LocalDate, TripPlace[]>(frames.map((f) => [f.date, []]))
+  let rest = [...trip.places]
+  const fill = (frame: DayFrame, pool: TripPlace[]) => {
+    const chosen = packDay(frame, pool)
+    assigned.set(frame.date, chosen)
+    rest = rest.filter((p) => !chosen.includes(p))
+  }
+
+  for (const frame of frames.filter((f) => f.kind === 'full')) {
+    const away = rest.filter((p) => !hotelCities.has(cityOf(p)))
+    if (away.length === 0) break
+    fill(frame, away)
+  }
+  for (const frame of frames) {
+    if (assigned.get(frame.date)!.length > 0) continue
+    const cities = frameCities(frame)
+    fill(frame, rest.filter((p) => cities.has(cityOf(p))))
+  }
+  for (const frame of frames) {
+    if (rest.length === 0) break
+    if (assigned.get(frame.date)!.length > 0) continue
+    fill(frame, rest)
+  }
+
+  return {
+    days: frames.map((f) => ({ date: f.date, placeIds: assigned.get(f.date)!.map((p) => p.id) })),
+    unplaced: rest.map((p) => p.id),
+  }
+}
+
+export function buildTimetable(trip: TripInput, plan: Plan, delays: Delays = {}): DayTimetable[] {
+  const byId = new Map(trip.places.map((p) => [p.id, p]))
+  return dayFrames(trip).map((frame) => {
+    const placeIds = plan.days.find((d) => d.date === frame.date)?.placeIds ?? []
+    const places = placeIds.map((id) => byId.get(id)).filter((p): p is TripPlace => Boolean(p))
+    const day = simulateDay(frame, places, trip.meals[frame.date] ?? {}, delays[frame.date] ?? {})
+    const arriveTravelMinutes = legMinutes(day.here, frame.to)
+    // With nothing to visit on the departure day, leave the hotel just in time for the airport.
+    const departAt =
+      frame.kind === 'departure' && day.items.length === 0 ? frame.cutoff - arriveTravelMinutes : frame.start
+    const end = day.items.length === 0 ? departAt : day.end
+    return {
+      date: frame.date,
+      kind: frame.kind,
+      wakeAt: frame.kind === 'arrival' ? undefined : formatClock(departAt - WAKE_BEFORE_DEPART),
+      from: frame.from,
+      departAt: formatClock(departAt),
+      to: frame.to,
+      arriveTravelMinutes,
+      arriveAt: formatClock(end + arriveTravelMinutes),
+      cutoff: formatClock(frame.cutoff),
+      items: day.items,
+    }
+  })
+}
+
+export function dropPlaces(plan: Plan, date: LocalDate, placeIds: string[]): Plan {
+  const drop = new Set(placeIds)
+  return {
+    days: plan.days.map((d) => (d.date === date ? { ...d, placeIds: d.placeIds.filter((id) => !drop.has(id)) } : d)),
+    unplaced: [...plan.unplaced, ...placeIds.filter((id) => !plan.unplaced.includes(id))],
+  }
+}

@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
-import { dropPlaces, movePlace, planTrip } from '@/lib/itinerary/schedule'
+import { dropPlaces, movePlace, movePlaceToDay, planTrip, reorderDay } from '@/lib/itinerary/schedule'
 import { resolveGoogleMapsLink } from '@/lib/itinerary/resolve-link'
 import { checkStays } from '@/lib/itinerary/stays'
 import { checkTripLength } from '@/lib/itinerary/trip-length'
@@ -293,6 +293,30 @@ export async function movePlaceInDay(tripId: string, date: string, placeId: stri
   const plan = movePlace(trip.plan, date, placeId, step)
   if (plan === trip.plan) return
   await saveTrip(trip.id, { plan })
+}
+
+// Saves the order a day was dragged into.
+export async function reorderPlaces(tripId: string, date: string, placeIds: string[]) {
+  if (!Array.isArray(placeIds) || placeIds.some((id) => typeof id !== 'string')) return
+  const { trip } = await loadTrip(tripId)
+  const plan = reorderDay(trip.plan, date, placeIds)
+  if (plan === trip.plan) return
+  await saveTrip(trip.id, { plan })
+}
+
+// Moves a place to the end of another day (the `toDate` field). Its on-site delay
+// goes with it, since delays are kept per day.
+export async function movePlaceToDate(tripId: string, placeId: string, formData: FormData) {
+  const toDate = String(formData.get('toDate') ?? '')
+  const { trip } = await loadTrip(tripId)
+  const plan = movePlaceToDay(trip.plan, placeId, toDate)
+  if (plan === trip.plan) return
+  const delays = Object.fromEntries(
+    Object.entries(trip.delays).map(([date, day]) => [date, Object.fromEntries(Object.entries(day).filter(([key]) => key !== placeId))])
+  )
+  const carried = Object.values(trip.delays).find((day) => placeId in day)?.[placeId]
+  if (carried) delays[toDate] = { ...(delays[toDate] ?? {}), [placeId]: carried }
+  await saveTrip(trip.id, { plan, delays })
 }
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/

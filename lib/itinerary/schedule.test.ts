@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildTimetable, dropPlaces, movePlace, planTrip, travelMinutes } from '@/lib/itinerary/schedule'
+import { buildTimetable, dropPlaces, movePlace, movePlaceToDay, planTrip, reorderDay, travelMinutes } from '@/lib/itinerary/schedule'
 import type { PlaceKind, Plan, Stay, TimetableItem, TripInput, TripPlace } from '@/lib/itinerary/types'
 
 const namba = { name: '난바 호텔', lat: 34.6665, lng: 135.5013 }
@@ -425,5 +425,41 @@ describe('장소 순서 바꾸기', () => {
     const keys = (p: Plan) => placeItems(buildTimetable(t, p)[0].items).map((i) => i.key)
     expect(keys(before)).toEqual([dotonbori.id, osakaCastle.id])
     expect(keys(after)).toEqual([osakaCastle.id, dotonbori.id])
+  })
+})
+
+describe('드래그로 순서 바꾸기와 다른 날짜로 옮기기', () => {
+  const plan: Plan = { days: [{ date: '2027-01-11', placeIds: ['a', 'b', 'c'] }, { date: '2027-01-12', placeIds: ['d'] }], unplaced: ['e'] }
+
+  it('하루의 방문 순서를 통째로 바꾼다', () => {
+    const next = reorderDay(plan, '2027-01-11', ['c', 'a', 'b'])
+    expect(next.days[0].placeIds).toEqual(['c', 'a', 'b'])
+    expect(next.days[1]).toBe(plan.days[1])
+  })
+
+  it('장소가 빠졌거나 늘었거나 겹친 순서, 같은 순서는 받아들이지 않는다', () => {
+    expect(reorderDay(plan, '2027-01-11', ['a', 'b'])).toBe(plan)
+    expect(reorderDay(plan, '2027-01-11', ['a', 'b', 'x'])).toBe(plan)
+    expect(reorderDay(plan, '2027-01-11', ['a', 'a', 'b'])).toBe(plan)
+    expect(reorderDay(plan, '2027-01-11', ['a', 'b', 'c'])).toBe(plan)
+    expect(reorderDay(plan, '2027-02-01', ['a'])).toBe(plan)
+  })
+
+  it('다른 날짜로 옮기면 원래 날에서 빠지고 그 날 맨 뒤에 들어간다', () => {
+    const next = movePlaceToDay(plan, 'b', '2027-01-12')
+    expect(next.days.map((d) => d.placeIds)).toEqual([['a', 'c'], ['d', 'b']])
+    expect(next.unplaced).toEqual(['e'])
+  })
+
+  it('넣지 못한 장소도 날짜로 옮기면 그 날에 들어가고 목록에서 빠진다', () => {
+    const next = movePlaceToDay(plan, 'e', '2027-01-12')
+    expect(next.days[1].placeIds).toEqual(['d', 'e'])
+    expect(next.unplaced).toEqual([])
+  })
+
+  it('같은 날이나 없는 날짜, 없는 장소로는 바뀌지 않는다', () => {
+    expect(movePlaceToDay(plan, 'a', '2027-01-11')).toBe(plan)
+    expect(movePlaceToDay(plan, 'a', '2027-02-01')).toBe(plan)
+    expect(movePlaceToDay(plan, 'x', '2027-01-12')).toBe(plan)
   })
 })

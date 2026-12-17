@@ -9,7 +9,7 @@ import { LinkedPlaceForm } from '@/components/trips/linked-place-form'
 import { PlacePicker } from '@/components/trips/place-picker'
 import { SelectedPlaces } from '@/components/trips/selected-places'
 import { TripActions } from '@/components/trips/trip-actions'
-import { TripForm } from '@/components/trips/trip-form'
+import { TripInfoPanel } from '@/components/trips/trip-info-panel'
 import { buttonVariants } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { buildTimetable } from '@/lib/itinerary/schedule'
@@ -47,7 +47,7 @@ export default async function TripPage({ params }: PageProps<'/trips/[id]'>) {
         <h2 id="trip-info" className="sr-only">
           여행 정보
         </h2>
-        <TripForm key={formKey} action={updateTrip.bind(null, trip.id)} trip={trip} />
+        <TripInfoPanel action={updateTrip.bind(null, trip.id)} trip={trip} formKey={formKey} />
       </section>
 
       <section aria-labelledby="timetable" className="flex flex-col gap-4">

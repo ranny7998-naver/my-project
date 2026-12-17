@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState, useState } from 'react'
+import { useActionState, useEffect, useState } from 'react'
 
 import type { FormState } from '@/app/trips/actions'
 import { SubmitButton } from '@/components/trips/submit-button'
@@ -34,6 +34,8 @@ type Props = {
   action: (prev: FormState, formData: FormData) => Promise<FormState>
   // Present when editing an existing trip.
   trip?: TripRecord
+  // Called once after an edit is saved.
+  onSaved?: () => void
 }
 
 function initialRows(trip?: TripRecord): StayRow[] {
@@ -41,9 +43,12 @@ function initialRows(trip?: TripRecord): StayRow[] {
   return trip.stays.map((s, i) => ({ id: i, link: '', checkIn: s.checkIn, checkOut: s.checkOut, hotel: s.hotel }))
 }
 
-export function TripForm({ action, trip }: Props) {
+export function TripForm({ action, trip, onSaved }: Props) {
   const editing = trip !== undefined
   const [state, formAction] = useActionState(action, initialState)
+  useEffect(() => {
+    if (state.ok) onSaved?.()
+  }, [state, onSaved])
   const [arrival, setArrival] = useState(trip?.arrival ?? '')
   const [departure, setDeparture] = useState(trip?.departure ?? '')
   const [rows, setRows] = useState<StayRow[]>(() => initialRows(trip))
